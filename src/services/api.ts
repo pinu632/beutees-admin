@@ -3,9 +3,9 @@ import axios from 'axios';
 // Create a base Axios instance
 const api = axios.create({
     baseURL:
-    //  `${import.meta.env.VITE_API_URL}/api/v1` 
-    // || 
-    'http://localhost:5000/api/v1', // Use environment variable or default
+        `${import.meta.env.VITE_API_URL}/api/v1`
+        ||
+        'http://localhost:5000/api/v1', // Use environment variable or default
     headers: {
         'Content-Type': 'application/json',
     },
