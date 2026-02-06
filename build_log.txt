@@ -1,0 +1,40 @@
+﻿src/components/layouts/sidebar/Sidebar.tsx(31,12): error TS6133: 'active' is declared but its value is never read.
+src/components/layouts/sidebar/Sidebar.tsx(31,20): error TS6133: 'setActive' is declared but its value is never read.
+src/modules/admin/components/CreateAdminSheet.tsx(1,8): error TS6133: 'React' is declared but its value is never read.
+src/modules/admin/store/iamSlice.ts(1,45): error TS6133: 'PayloadAction' is declared but its value is never read.
+src/modules/catalog/components/AddCategorySheet.tsx(5,1): error TS6133: 'Textarea' is declared but its value is never read.
+src/modules/catalog/pages/InventoryPage.tsx(5,1): error TS6133: 'Input' is declared but its value is never read.
+src/modules/catalog/pages/InventoryPage.tsx(14,1): error TS6133: 'Badge' is declared but its value is never read.
+src/modules/catalog/pages/InventoryPage.tsx(16,21): error TS6133: 'Search' is declared but its value is never read.
+src/modules/catalog/pages/ProductsPage.tsx(8,1): error TS6133: 'Checkbox' is declared but its value is never read.
+src/modules/catalog/pages/ProductsPage.tsx(35,37): error TS6133: 'ChevronDown' is declared but its value is never read.
+src/modules/logistics/components/ReturnDetailsSheet.tsx(25,10): error TS6133: 'Package' is declared but its value is never read.
+src/modules/logistics/components/ReturnDetailsSheet.tsx(25,56): error TS6133: 'CheckCircle' is declared but its value is never read.
+src/modules/logistics/components/ReturnDetailsSheet.tsx(25,69): error TS6133: 'XCircle' is declared but its value is never read.
+src/modules/logistics/components/ShipmentDetailsSheet.tsx(11,1): error TS6133: 'Separator' is declared but its value is never read.
+src/modules/logistics/components/ShipmentDetailsSheet.tsx(15,1): error TS6133: 'CreateReturnSheet' is declared but its value is never read.
+src/modules/logistics/components/ShipmentDetailsSheet.tsx(26,12): error TS6133: 'isReturnSheetOpen' is declared but its value is never read.
+src/modules/logistics/pages/ReturnsPage.tsx(4,15): error TS6133: 'SellerOrder' is declared but its value is never read.
+src/modules/logistics/pages/ReturnsPage.tsx(16,29): error TS6133: 'AlertCircle' is declared but its value is never read.
+src/modules/logistics/pages/ShipmentsPage.tsx(3,93): error TS6133: 'Order' is declared but its value is never read.
+src/modules/marketing/components/CreateCampaignSheet.tsx(5,1): error TS6133: 'useTranslation' is declared but its value is never read.
+src/modules/marketing/components/CreateCampaignSheet.tsx(10,1): error TS6133: 'Textarea' is declared but its value is never read.
+src/modules/marketing/components/CreateCampaignSheet.tsx(110,46): error TS2345: Argument of type '(data: CampaignForm) => Promise<void>' is not assignable to parameter of type 'SubmitHandler<TFieldValues>'.
+  Types of parameters 'data' and 'data' are incompatible.
+    Type 'TFieldValues' is not assignable to type '{ title: string; brandId: string; startDate: string; endDate: string; description?: string | undefined; discountPercentage?: number | undefined; }'.
+      Type 'FieldValues' is missing the following properties from type '{ title: string; brandId: string; startDate: string; endDate: string; description?: string | undefined; discountPercentage?: number | undefined; }': title, brandId, startDate, endDate
+src/modules/marketing/pages/CategoryCampaignsPage.tsx(2,10): error TS6133: 'Plus' is declared but its value is never read.
+src/modules/marketing/pages/CategoryCampaignsPage.tsx(2,40): error TS6133: 'ImageIcon' is declared but its value is never read.
+src/modules/marketing/pages/CategoryCampaignsPage.tsx(3,1): error TS6133: 'Button' is declared but its value is never read.
+src/modules/orders/components/OrderDetailsSheet.tsx(268,55): error TS6133: 'history' is declared but its value is never read.
+src/modules/orders/components/OrderDetailsSheet.tsx(291,85): error TS6133: 'idx' is declared but its value is never read.
+src/modules/settings/pages/SystemSettingsPage.tsx(10,5): error TS6133: 'Shield' is declared but its value is never read.
+src/modules/settings/pages/SystemSettingsPage.tsx(12,5): error TS6133: 'Save' is declared but its value is never read.
+src/modules/support/components/TicketDetailsSheet.tsx(1,10): error TS6133: 'useEffect' is declared but its value is never read.
+src/modules/support/components/TicketDetailsSheet.tsx(2,23): error TS6133: 'useSelector' is declared but its value is never read.
+src/modules/support/components/TicketDetailsSheet.tsx(3,28): error TS6196: 'RootState' is declared but never used.
+src/modules/support/components/TicketDetailsSheet.tsx(22,1): error TS6133: 'Badge' is declared but its value is never read.
+src/modules/support/components/TicketDetailsSheet.tsx(23,34): error TS6133: 'AvatarImage' is declared but its value is never read.
+src/modules/support/components/TicketDetailsSheet.tsx(28,5): error TS6133: 'clearSelectedTicket' is declared but its value is never read.
+src/modules/support/store/ticketSlice.ts(1,46): error TS6133: 'PayloadAction' is declared but its value is never read.
+src/modules/users/components/EditUserSheet.tsx(45,37): error TS6133: 'reset' is declared but its value is never read.
