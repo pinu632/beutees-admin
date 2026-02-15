@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
-import { useAppDispatch, useAppSelector } from '@/store/hooks';
-import { fetchOrders, type Order } from '../store/orderSlice';
+import { useState } from 'react';
+import { useQuery } from '@apollo/client/react';
+import { GET_ALL_ORDERS } from '../graphql/queries';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -12,21 +12,20 @@ import {
     TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { OrderDetailsSheet } from '../components/OrderDetailsSheet';
 import { RefreshCw, Search, Filter } from 'lucide-react';
 
-export default function OrderListPage() {
-    const dispatch = useAppDispatch();
-    const { orders, loading, error } = useAppSelector((state) => state.orders);
-    const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
-    const [searchTerm, setSearchTerm] = useState('');
+import { OrderDetailsSheet } from '../components/OrderDetailsSheet';
 
-    useEffect(() => {
-        dispatch(fetchOrders());
-    }, [dispatch]);
+export default function OrderListPage() {
+    const { data, loading, error, refetch } = useQuery(GET_ALL_ORDERS);
+    const [searchTerm, setSearchTerm] = useState('');
+    const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+
+    //@ts-ignore
+    const orders = data?.allOrders || [];
 
     const handleRefresh = () => {
-        dispatch(fetchOrders());
+        refetch();
     };
 
     const getStatusColor = (status: string) => {
@@ -40,9 +39,9 @@ export default function OrderListPage() {
         }
     };
 
-    const filteredOrders = orders.filter(order =>
+    const filteredOrders = orders.filter((order: any) =>
         order._id.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        order.overallStatus.toLowerCase().includes(searchTerm.toLowerCase())
+        (order.user?.name || '').toLowerCase().includes(searchTerm.toLowerCase())
     );
 
     return (
@@ -68,7 +67,7 @@ export default function OrderListPage() {
                 <div className="relative flex-1 max-w-sm">
                     <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                     <Input
-                        placeholder="Search by Order ID..."
+                        placeholder="Search by Order ID or Name..."
                         className="pl-8 bg-background"
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
@@ -91,76 +90,80 @@ export default function OrderListPage() {
                             <TableHead>Status</TableHead>
                             <TableHead>Payment</TableHead>
                             <TableHead className="text-right">Total</TableHead>
-                            <TableHead className="text-right">Action</TableHead>
+                            {/* <TableHead className="text-right">Action</TableHead> */}
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {loading && orders.length === 0 ? (
+                        {loading ? (
                             <TableRow>
-                                <TableCell colSpan={7} className="h-32 text-center text-muted-foreground">
+                                <TableCell colSpan={6} className="h-32 text-center text-muted-foreground">
                                     Loading orders...
                                 </TableCell>
                             </TableRow>
                         ) : error ? (
                             <TableRow>
-                                <TableCell colSpan={7} className="h-32 text-center text-red-500">
-                                    {error}
+                                <TableCell colSpan={6} className="h-32 text-center text-red-500">
+                                    Error loading orders.
                                 </TableCell>
                             </TableRow>
                         ) : filteredOrders.length === 0 ? (
                             <TableRow>
-                                <TableCell colSpan={7} className="h-32 text-center text-muted-foreground">
+                                <TableCell colSpan={6} className="h-32 text-center text-muted-foreground">
                                     No orders found.
                                 </TableCell>
                             </TableRow>
                         ) : (
-                            filteredOrders.map((order) => (
-                                <TableRow
-                                    key={order._id}
-                                    className="cursor-pointer hover:bg-muted/40 transition-colors group"
-                                    onClick={() => setSelectedOrder(order)}
-                                >
-                                    <TableCell className="font-mono text-xs font-medium">
-                                        {order._id.slice(-6).toUpperCase()}
-                                    </TableCell>
-                                    <TableCell className="text-muted-foreground text-xs">
-                                        {new Date(order.createdAt).toLocaleDateString()}
-                                    </TableCell>
-                                    <TableCell>
-                                        <div className="font-medium text-sm">Guest/User</div>
-                                        <div className="text-xs text-muted-foreground">
-                                            {order.items.length} item(s) • {order.paymentMethod}
-                                        </div>
-                                    </TableCell>
-                                    <TableCell>
-                                        <Badge variant="outline" className={getStatusColor(order.overallStatus)}>
-                                            {order.overallStatus}
-                                        </Badge>
-                                    </TableCell>
-                                    <TableCell>
-                                        <div className="flex flex-col gap-0.5">
-                                            <span className="text-xs font-medium">{order.paymentStatus}</span>
-                                        </div>
-                                    </TableCell>
-                                    <TableCell className="text-right font-medium">
-                                        ₹{order.finalAmount}
-                                    </TableCell>
-                                    <TableCell className="text-right">
-                                        <Button variant="ghost" size="sm" className="opacity-0 group-hover:opacity-100 transition-opacity">
-                                            View
-                                        </Button>
-                                    </TableCell>
-                                </TableRow>
-                            ))
+                            filteredOrders.map((order: any) => {
+                                // Derive a main status from items or fallback to payment status for now
+                                const mainStatus = order.orderItems?.[0]?.status || 'PENDING';
+                                return (
+                                    <TableRow
+                                        key={order._id}
+                                        className="transition-colors group cursor-pointer hover:bg-muted/50"
+                                        onClick={() => setSelectedOrderId(order._id)}
+                                    >
+                                        <TableCell className="font-mono text-xs font-medium">
+                                            {order._id.slice(-6).toUpperCase()}
+                                        </TableCell>
+                                        <TableCell className="text-muted-foreground text-xs">
+                                            {new Date(order.createdAt).toLocaleDateString()}
+                                        </TableCell>
+                                        <TableCell>
+                                            <div className="font-medium text-sm">{order.user?.name || 'Guest'}</div>
+                                            <div className="text-xs text-muted-foreground">
+                                                {order.orderItems?.length || 0} item(s) • {order.user?.email}
+                                            </div>
+                                        </TableCell>
+                                        <TableCell>
+                                            <Badge variant="outline" className={getStatusColor(mainStatus)}>
+                                                {mainStatus}
+                                            </Badge>
+                                        </TableCell>
+                                        <TableCell>
+                                            <div className="flex flex-col gap-0.5">
+                                                <span className="text-xs font-medium">{order.paymentStatus}</span>
+                                            </div>
+                                        </TableCell>
+                                        <TableCell className="text-right font-medium">
+                                            ₹{order.totalAmount}
+                                        </TableCell>
+                                        {/* <TableCell className="text-right">
+                                            <Button variant="ghost" size="sm" className="opacity-0 group-hover:opacity-100 transition-opacity">
+                                                View
+                                            </Button>
+                                        </TableCell> */}
+                                    </TableRow>
+                                );
+                            })
                         )}
                     </TableBody>
                 </Table>
             </div>
 
             <OrderDetailsSheet
-                open={!!selectedOrder}
-                onOpenChange={(open) => !open && setSelectedOrder(null)}
-                order={selectedOrder}
+                open={!!selectedOrderId}
+                onOpenChange={(open) => !open && setSelectedOrderId(null)}
+                orderId={selectedOrderId}
             />
         </div>
     );

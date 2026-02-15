@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
-import { useAppDispatch, useAppSelector } from '@/store/hooks';
-import { fetchCategories, bulkCreateCategories } from '../store/categorySlice';
+import { bulkCreateCategories } from '../store/categorySlice';
+import { useQuery } from '@apollo/client/react';
+import { GET_CATEGORIES } from '../graphql/queries';
 import { Button } from "@/components/ui/button";
+import { useEffect, useState } from 'react';
+import { useAppDispatch } from '@/store/hooks';
 import { AddCategorySheet } from '../components/AddCategorySheet';
 import { Plus, Upload } from 'lucide-react';
 import {
@@ -13,14 +15,24 @@ import {
     TableRow,
 } from "@/components/ui/table"; // Assuming standard UI table exists
 
+interface Category {
+    _id: string;
+    name: string;
+    image: string;
+    description: string;
+}
+
 export default function CategoriesPage() {
     const dispatch = useAppDispatch();
-    const { items, loading, error } = useAppSelector((state) => state.categories);
+    const { loading, error, data, refetch } = useQuery<{ categories: Category[] }>(GET_CATEGORIES);
     const [isSheetOpen, setIsSheetOpen] = useState(false);
 
+    // Effect to refetch when sheet closes (simple way to sync with Redux actions for now)
     useEffect(() => {
-        dispatch(fetchCategories());
-    }, [dispatch]);
+        if (!isSheetOpen) {
+            refetch();
+        }
+    }, [isSheetOpen, refetch]);
 
     const handleBulkCreate = () => {
         const dummyData = [
@@ -79,12 +91,12 @@ export default function CategoriesPage() {
                         {error && (
                             <TableRow>
                                 <TableCell colSpan={3} className="h-32 text-center text-red-500">
-                                    {error}
+                                    {error?.message}
                                 </TableCell>
                             </TableRow>
                         )}
 
-                        {!loading && items.length === 0 && (
+                        {!loading && (!data?.categories || data.categories.length === 0) && (
                             <TableRow>
                                 <TableCell colSpan={3} className="h-32 text-center text-muted-foreground">
                                     No categories available. Start by adding one.
@@ -92,7 +104,7 @@ export default function CategoriesPage() {
                             </TableRow>
                         )}
 
-                        {items.map((category) => (
+                        {data?.categories?.map((category) => (
                             <TableRow
                                 key={category._id}
                                 className="hover:bg-muted/40 transition-colors"

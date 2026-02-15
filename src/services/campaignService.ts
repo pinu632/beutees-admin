@@ -3,12 +3,22 @@ import api from "./api";
 export interface CreateCampaignPayload {
     title: string;
     description?: string;
-    brandId: string;
-    products?: string[];
+    type: "BANNER" | "COUPON" | "PRODUCT_DISCOUNT" | "CATEGORY_DISCOUNT";
+    brandId?: string; // Optional as per schema implies it might not be strictly required or handled differently
+    imageUrl?: string;
+    discount?: {
+        type: "PERCENTAGE" | "FLAT";
+        value: number;
+        maxDiscount?: number;
+    };
+    applicableProducts?: string[];
+    applicableCategories?: string[];
+    couponCode?: string;
+    platform?: "APP" | "WEB" | "ALL" | "EMAIL" | "NOTIFICATION";
+    minOrderValue?: number;
     startDate: string; // ISO Date string
     endDate: string;   // ISO Date string
-    discountPercentage?: number;
-    images?: string[];
+    isActive?: boolean;
 }
 
 export interface Campaign {
@@ -54,5 +64,30 @@ export const campaignService = {
     getActiveCampaigns: async () => {
         const response = await api.get("/campaigns/active");
         return response.data;
+    },
+
+    createBanner: async (payload: CreateBannerPayload) => {
+        const response = await api.post("/banners", payload);
+        return response.data;
     }
 };
+
+export interface CreateBannerPayload {
+    title: string;
+    description: string;
+    imageUrl: string;
+    imageStyle?: {
+        width?: string | number;
+        height?: string | number;
+        objectFit?: 'cover' | 'contain' | 'fill' | 'scale-down';
+    };
+    leftSideWidth?: string | number;
+    rightSideWidth?: string | number;
+    ctaText: string;
+    ctaLink: string;
+    backgroundColor?: string;
+    accentColor?: string;
+    priority?: number;
+    isActive?: boolean;
+    expireDate?: string;
+}

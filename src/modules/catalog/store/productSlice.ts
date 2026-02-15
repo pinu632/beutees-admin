@@ -1,5 +1,5 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
-import api from '@/services/api';
+import api, { callApi } from '@/services/api';
 import type { Brand } from './brandSlice';
 import type { Category } from './categorySlice';
 
@@ -92,8 +92,8 @@ export const fetchProductById = createAsyncThunk(
 export const createProduct = createAsyncThunk(
     'products/createProduct',
     async (productData: Partial<Product>) => {
-        const response = await api.post('/products', productData);
-        return response.data;
+        const response = await callApi('products', '/products', 'POST', productData);
+        return response;
     }
 );
 

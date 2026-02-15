@@ -124,6 +124,7 @@ export default function Sidebar() {
                 <SidebarItem active={checkActive("/marketing/notifications")} isCollapsed={collapsed} icon={Bell} label="Notifications" to="/marketing/notifications" />
                 <SidebarItem active={checkActive("/marketing/user-campaigns")} isCollapsed={collapsed} icon={Users} label="User Campaigns" to="/marketing/user-campaigns" />
                 <SidebarItem active={checkActive("/marketing/category-campaigns")} isCollapsed={collapsed} icon={Boxes} label="Category Campaigns" to="/marketing/category-campaigns" />
+                <SidebarItem active={checkActive("/marketing/promotional-banners")} isCollapsed={collapsed} icon={TrendingUp} label="Promotional Banners" to="/marketing/promotional-banners" />
 
             </div>
 

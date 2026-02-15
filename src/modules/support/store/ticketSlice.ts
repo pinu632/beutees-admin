@@ -1,5 +1,5 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
-import api from '@/services/api';
+import api, { callApi } from '@/services/api';
 
 export interface Message {
     _id: string;
@@ -40,7 +40,7 @@ export interface Ticket {
     type: 'GRIEVANCE' | 'SUPPORT' | 'GENERAL';
     subject: string;
     description: string;
-    status: 'OPEN' | 'PENDING' | 'RESOLVED' | 'CLOSED';
+    status: 'OPEN' | 'ASSIGNED' | 'PENDING_USER' | 'PENDING_SELLER' | 'ESCALATED' | 'RESOLVED' | 'CLOSED';
     priority: 'LOW' | 'MEDIUM' | 'HIGH';
     images: string[];
     messages: Message[];
@@ -81,16 +81,37 @@ export const fetchTicketDetails = createAsyncThunk(
 export const updateTicketStatus = createAsyncThunk(
     'tickets/updateStatus',
     async ({ id, status }: { id: string; status: string }) => {
-        const response = await api.put(`/tickets/${id}/status`, { status });
-        return response.data;
+        return await callApi('support', `/support/tickets/${id}/status`, 'PATCH', { status });
     }
 );
 
 export const addTicketMessage = createAsyncThunk(
     'tickets/addMessage',
-    async ({ id, message, attachments }: { id: string; message: string; attachments?: string[] }) => {
-        const response = await api.post(`/tickets/${id}/message`, { message, attachments });
-        return response.data;
+    async (
+        {
+            ticketId,
+            message,
+            attachments,
+            isInternal,
+        }: {
+            ticketId: string;
+            message: string;
+            attachments?: string[];
+            isInternal?: boolean;
+        },
+        { getState }
+    ) => {
+        const state: any = getState();
+        const senderId = state?.auth?.user?.id || state?.auth?.user?._id || null;
+
+        return await callApi('support', '/support/messages', 'POST', {
+            ticketId,
+            senderType: 'AGENT',
+            senderId,
+            message,
+            attachments: attachments || [],
+            isInternal: !!isInternal,
+        });
     }
 );
 

@@ -37,7 +37,7 @@ const SalesChart: React.FC = () => {
                             </defs>
                             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7EB" />
                             <XAxis
-                                dataKey="_id"
+                                dataKey="date"
                                 axisLine={false}
                                 tickLine={false}
                                 tick={{ fill: "#6B7280", fontSize: 12 }}
@@ -53,7 +53,7 @@ const SalesChart: React.FC = () => {
                             />
                             <Area
                                 type="monotone"
-                                dataKey="sales"
+                                dataKey="orders"
                                 stroke="#4F46E5"
                                 fillOpacity={1}
                                 fill="url(#colorSales)"

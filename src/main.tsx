@@ -8,13 +8,18 @@ import { Provider } from 'react-redux'
 import { store } from './store/store'
 import { ThemeProvider } from "@/components/theme-provider"
 
+import { ApolloProvider } from '@apollo/client/react'
+import client from './lib/apollo-client'
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <Provider store={store}>
       <ThemeProvider defaultTheme="dark" storageKey="vite-ui-theme">
-        <BrowserRouter>
-          <App />
-        </BrowserRouter>
+        <ApolloProvider client={client}>
+          <BrowserRouter>
+            <App />
+          </BrowserRouter>
+        </ApolloProvider>
       </ThemeProvider>
     </Provider>
   </StrictMode>,

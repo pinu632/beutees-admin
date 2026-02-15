@@ -32,6 +32,7 @@ import CreditNotesPage from '@/modules/payments/pages/CreditNotesPage';
 import NotificationsPage from '@/modules/marketing/pages/NotificationsPage';
 import UserCampaignsPage from '@/modules/marketing/pages/UserCampaignsPage';
 import CategoryCampaignsPage from '@/modules/marketing/pages/CategoryCampaignsPage';
+import PromotionalBannersPage from '@/modules/marketing/pages/PromotionalBannersPage';
 import ReportsPage from '@/modules/reports/pages/ReportsPage';
 import SystemSettingsPage from '@/modules/settings/pages/SystemSettingsPage';
 import { FullScreenLoader } from '@/components/ui/FullScreenLoader';
@@ -114,6 +115,7 @@ function App() {
         <Route path="marketing/notifications" element={<NotificationsPage />} />
         <Route path="marketing/user-campaigns" element={<UserCampaignsPage />} />
         <Route path="marketing/category-campaigns" element={<CategoryCampaignsPage />} />
+        <Route path="marketing/promotional-banners" element={<PromotionalBannersPage />} />
 
         {/* Others */}
         <Route path="reports" element={<ReportsPage />} />

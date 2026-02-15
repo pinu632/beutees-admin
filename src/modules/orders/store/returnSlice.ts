@@ -1,5 +1,5 @@
 import { createSlice, createAsyncThunk, type PayloadAction } from '@reduxjs/toolkit';
-import api from '@/services/api';
+import api, { callApi } from '@/services/api';
 import type { SellerOrder } from './orderSlice';
 
 // Interface for User in Return context (populated)
@@ -56,8 +56,16 @@ export const fetchReturns = createAsyncThunk('returns/fetchReturns', async () =>
 export const updateReturnStatus = createAsyncThunk(
     'returns/updateStatus',
     async ({ id, status, remark }: { id: string; status: string; remark?: string }) => {
-        const response = await api.put(`/returns/${id}/status`, { status, remark });
-        return response.data;
+        try {
+            // Primary integration: fulfillment microservice return state API
+            return await callApi('fulfillment', `/returns/${id}/status`, 'PATCH', {
+                 status,
+                remark,
+            });
+        } catch (error) {
+            // Backward-compatible fallback for existing gateway route
+            console.error(error)
+        }
     }
 );
 

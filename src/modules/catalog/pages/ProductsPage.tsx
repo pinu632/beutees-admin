@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
-import { fetchProducts, bulkCreateProducts, setFilters, clearFilters } from '../store/productSlice';
-import { fetchCategories } from '../store/categorySlice';
-import { fetchBrands } from '../store/brandSlice';
+import { bulkCreateProducts, setFilters, clearFilters } from '../store/productSlice';
+import { useQuery } from '@apollo/client/react';
+import { GET_PRODUCTS, GET_CATEGORIES, GET_BRANDS } from '../graphql/queries';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -33,25 +33,65 @@ import { AddProductSheet } from '../components/AddProductSheet';
 import { ViewProductSheet } from '../components/ViewProductSheet';
 import { Upload, Search, Filter, X } from 'lucide-react';
 
+interface Product {
+    _id: string;
+    title: string;
+    description: string;
+    images: string[];
+    price: number;
+    discountPrice?: number;
+    ratingAverage: number;
+    ratingCount: number;
+    isActive: boolean;
+    brandId: {
+        name: string;
+    };
+    categoryId: {
+        name: string;
+    };
+}
+
 export default function ProductsPage() {
     const dispatch = useAppDispatch();
-    const { items: products, loading: productsLoading, error: productsError, filters } = useAppSelector((state) => state.products);
-    const { items: categories } = useAppSelector((state) => state.categories);
-    const { items: brands } = useAppSelector((state) => state.brands);
+    const { filters } = useAppSelector((state) => state.products);
+
+    // Fetch Categories via GraphQL
+    const { data: catData } = useQuery<{ categories: any[] }>(GET_CATEGORIES);
+    const categories: any[] = catData?.categories || [];
+
+    // Fetch Brands via GraphQL
+    const { data: brandData } = useQuery<{ brands: any[] }>(GET_BRANDS);
+    const brands: any[] = brandData?.brands || [];
+
+    // Construct query variables
+    const queryVariables = {
+        page: 1,
+        limit: 100,
+        search: filters.search || undefined,
+        category: filters.category && filters.category.length > 0 ? filters.category : undefined,
+        brand: filters.brand && filters.brand.length > 0 ? filters.brand : undefined,
+        minPrice: filters.minPrice,
+        maxPrice: filters.maxPrice,
+        sort: filters.sort
+    };
+
+    const { loading: productsLoading, error: productsError, data, refetch } = useQuery<{ products: Product[] }>(GET_PRODUCTS, {
+        variables: queryVariables,
+        fetchPolicy: "network-only" // Ensure fresh data on filter change
+    });
+
+    const products = data?.products || [];
 
     // Local state for filters to allow applying price range on demand, etc.
     const [priceRange, setPriceRange] = useState({ min: '', max: '' });
     const [isAddSheetOpen, setIsAddSheetOpen] = useState(false);
     const [viewProduct, setViewProduct] = useState<any | null>(null);
 
-    useEffect(() => {
-        dispatch(fetchCategories());
-        dispatch(fetchBrands());
-    }, [dispatch]);
+    // Removed Redux fetch dispatch for categories/brands as we use useQuery now
 
     useEffect(() => {
-        dispatch(fetchProducts(filters));
-    }, [dispatch, filters]);
+        refetch();
+    }, [filters, refetch]);
 
     const handleBulkCreate = () => {
         const dummyData = [
@@ -80,7 +120,7 @@ export default function ProductsPage() {
     const toggleCategory = (catId: string) => {
         const currentCats = filters.category || [];
         const newCats = currentCats.includes(catId)
-            ? currentCats.filter(id => id !== catId)
+            ? currentCats.filter((id: string) => id !== catId)
             : [...currentCats, catId];
         handleFilterChange('category', newCats);
     };
@@ -88,7 +128,7 @@ export default function ProductsPage() {
     const toggleBrand = (brandId: string) => {
         const currentBrands = filters.brand || [];
         const newBrands = currentBrands.includes(brandId)
-            ? currentBrands.filter(id => id !== brandId)
+            ? currentBrands.filter((id: string) => id !== brandId)
             : [...currentBrands, brandId];
         handleFilterChange('brand', newBrands);
     };
@@ -164,8 +204,8 @@ export default function ProductsPage() {
                                                 </Badge>
                                             ) : (
                                                 categories
-                                                    .filter(c => filters.category?.includes(c._id))
-                                                    .map(c => (
+                                                    .filter((c: any) => filters.category?.includes(c._id))
+                                                    .map((c: any) => (
                                                         <Badge variant="secondary" key={c._id} className="rounded-sm px-1 font-normal">
                                                             {c.name}
                                                         </Badge>
@@ -179,7 +219,7 @@ export default function ProductsPage() {
                         <DropdownMenuContent align="start" className="w-[200px]">
                             <DropdownMenuLabel>Filter Categories</DropdownMenuLabel>
                             <DropdownMenuSeparator />
-                            {categories.map((cat) => (
+                            {categories.map((cat: any) => (
                                 <DropdownMenuCheckboxItem
                                     key={cat._id}
                                     checked={filters.category?.includes(cat._id) || false}
@@ -209,8 +249,8 @@ export default function ProductsPage() {
                                                 </Badge>
                                             ) : (
                                                 brands
-                                                    .filter(b => filters.brand?.includes(b._id))
-                                                    .map(b => (
+                                                    .filter((b: any) => filters.brand?.includes(b._id))
+                                                    .map((b: any) => (
                                                         <Badge variant="secondary" key={b._id} className="rounded-sm px-1 font-normal">
                                                             {b.name}
                                                         </Badge>
@@ -224,7 +264,7 @@ export default function ProductsPage() {
                         <DropdownMenuContent align="start" className="w-[200px]">
                             <DropdownMenuLabel>Filter Brands</DropdownMenuLabel>
                             <DropdownMenuSeparator />
-                            {brands.map((brand) => (
+                            {brands.map((brand: any) => (
                                 <DropdownMenuCheckboxItem
                                     key={brand._id}
                                     checked={filters.brand?.includes(brand._id) || false}
@@ -323,7 +363,7 @@ export default function ProductsPage() {
                         ) : productsError ? (
                             <TableRow>
                                 <TableCell colSpan={7} className="h-32 text-center text-red-500">
-                                    {productsError}
+                                    {productsError?.message}
                                 </TableCell>
                             </TableRow>
                         ) : products.length === 0 ? (
@@ -353,8 +393,8 @@ export default function ProductsPage() {
                                         <div className="font-medium">{product.title}</div>
                                         <div className="text-xs text-muted-foreground truncate max-w-[150px]">{product.description}</div>
                                     </TableCell>
-                                    <TableCell>{(product.brandId as any)?.name || 'N/A'}</TableCell>
-                                    <TableCell>{(product.categoryId as any)?.name || 'N/A'}</TableCell>
+                                    <TableCell>{product.brandId?.name || 'N/A'}</TableCell>
+                                    <TableCell>{product.categoryId?.name || 'N/A'}</TableCell>
                                     <TableCell className="font-medium">₹{product.price?.toFixed(2)}</TableCell>
                                     <TableCell>
                                         <div className="flex items-center gap-1">

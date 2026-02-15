@@ -1,6 +1,6 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import api from '@/services/api';
-import type { PaymentLog } from '../components/PaymentDetailsSheet';
+import type { PaymentLog } from '../pages/PaymentLogsPage';
 
 interface PaymentState {
     logs: PaymentLog[];

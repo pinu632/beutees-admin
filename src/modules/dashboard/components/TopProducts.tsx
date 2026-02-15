@@ -18,12 +18,9 @@ const TopProducts: React.FC = () => {
                                     {index + 1}
                                 </div>
                                 <div>
-                                    <p className="text-sm font-semibold text-foreground line-clamp-1 max-w-[200px]" title={product.name}>{product.name}</p>
+                                    <p className="text-sm font-semibold text-foreground line-clamp-1 max-w-[200px]" title={product.productName}>{product.productName}</p>
                                     <p className="text-xs text-muted-foreground">Sold: {product.totalSold}</p>
                                 </div>
-                            </div>
-                            <div className="text-right">
-                                <p className="text-sm font-bold text-foreground">₹{product.totalRevenue.toLocaleString()}</p>
                             </div>
                         </div>
                     ))

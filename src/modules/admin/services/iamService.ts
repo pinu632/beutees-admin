@@ -1,4 +1,4 @@
-import api from "../../../services/api";
+import { callApi } from "../../../services/api";
 
 export interface CreateUserParams {
     name: string;
@@ -19,21 +19,21 @@ export interface User {
 }
 
 export const getUsers = async (params: { role?: string; page?: number; limit?: number; search?: string }) => {
-    const response = await api.get("/iam/users", { params });
-    return response.data;
+    const response = await callApi("users", "/iam/users", "GET", { params });
+    return response;
 };
 
 export const createInternalUser = async (data: CreateUserParams) => {
-    const response = await api.post("/iam/create", data);
-    return response.data;
+    const response = await callApi("users", "/iam/create", "POST", data);
+    return response;
 };
 
 export const updateUserRole = async (userId: string, role: string) => {
-    const response = await api.put(`/iam/users/${userId}/role`, { role });
-    return response.data;
+    const response = await callApi("users", `/iam/users/${userId}/role`, "PUT", { role });
+    return response;
 };
 
 export const toggleUserBlock = async (userId: string, isBlocked: boolean) => {
-    const response = await api.put(`/iam/users/${userId}/block`, { isBlocked });
-    return response.data;
+    const response = await callApi("users", `/iam/users/${userId}/block`, "PUT", { isBlocked });
+    return response;
 };

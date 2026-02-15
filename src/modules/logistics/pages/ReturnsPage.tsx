@@ -1,8 +1,7 @@
-import { useEffect, useState } from 'react';
-import { useAppDispatch, useAppSelector } from '@/store/hooks';
-import { fetchReturns, type ReturnRequest } from '@/modules/orders/store/returnSlice';
-import { type Product } from '@/modules/orders/store/orderSlice';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { useState } from "react";
+import { useQuery } from "@apollo/client/react";
+import { GET_RETURNS } from "@/modules/orders/graphql/queries";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import {
     Table,
     TableBody,
@@ -12,39 +11,69 @@ import {
     TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Input } from '@/components/ui/input';
-import { Search, RotateCcw } from 'lucide-react';
-import { ReturnDetailsSheet } from '../components/ReturnDetailsSheet';
+import { Input } from "@/components/ui/input";
+import { Search, RotateCcw } from "lucide-react";
+import { ReturnDetailsSheet } from "../components/ReturnDetailsSheet";
+
+interface ReturnItem {
+    _id: string;
+    sellerOrderId: string;
+    shipmentId: string;
+    reason: string;
+    description: string;
+    status: string;
+    statusColor?: string | null;
+    createdAt: string;
+    updatedAt: string;
+    shipment?: {
+        _id: string;
+        shipmentStatus: string;
+        courierName: string;
+        trackingNumber: string;
+    } | null;
+    products: Array<{
+        _id: string;
+        title: string;
+        images?: string[];
+        discountPrice?: number;
+    }>;
+    events: Array<{
+        status: string;
+        date: string;
+        remark?: string | null;
+    }>;
+}
 
 export default function ReturnsPage() {
-    const dispatch = useAppDispatch();
-    const { returns, loading } = useAppSelector(state => (state as any).returns); // Casting because RootState might not update immediately in IDE
-    const [searchTerm, setSearchTerm] = useState('');
-    const [selectedReturn, setSelectedReturn] = useState<ReturnRequest | null>(null);
+    const { data, loading, error, refetch } = useQuery<{ returns: ReturnItem[] }>(GET_RETURNS);
+    const [searchTerm, setSearchTerm] = useState("");
+    const [selectedReturn, setSelectedReturn] = useState<ReturnItem | null>(null);
     const [isSheetOpen, setIsSheetOpen] = useState(false);
 
-    useEffect(() => {
-        dispatch(fetchReturns());
-    }, [dispatch]);
+    const returns: ReturnItem[] = data?.returns || [];
 
-    const filteredReturns = returns.filter((item: ReturnRequest) =>
-        item._id.includes(searchTerm) ||
-        item.sellerOrderId?._id?.includes(searchTerm) ||
-        item.userId.name.toLowerCase().includes(searchTerm.toLowerCase())
+    const handleRefetch = async () => {
+        await refetch();
+    };
+
+    const filteredReturns = returns.filter((item: ReturnItem) =>
+        item._id.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        item.sellerOrderId?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        item.reason?.toLowerCase().includes(searchTerm.toLowerCase())
     );
 
-    const handleOpenSheet = (returnReq: ReturnRequest) => {
+    const handleOpenSheet = (returnReq: ReturnItem) => {
         setSelectedReturn(returnReq);
         setIsSheetOpen(true);
     };
 
     const getStatusStyle = (status: string) => {
         switch (status) {
-            case 'APPROVED': return 'bg-green-100 text-green-800 border-green-200';
-            case 'REJECTED': return 'bg-red-100 text-red-800 border-red-200';
-            case 'REFUNDED': return 'bg-emerald-100 text-emerald-800 border-emerald-200';
-            case 'REQUESTED': return 'bg-yellow-100 text-yellow-800 border-yellow-200';
-            default: return 'bg-gray-100 text-gray-800 border-gray-200';
+            case "APPROVED": return "bg-green-100 text-green-800 border-green-200";
+            case "REJECTED": return "bg-red-100 text-red-800 border-red-200";
+            case "REFUNDED": return "bg-emerald-100 text-emerald-800 border-emerald-200";
+            case "REQUESTED": return "bg-yellow-100 text-yellow-800 border-yellow-200";
+            default: return "bg-gray-100 text-gray-800 border-gray-200";
         }
     };
 
@@ -79,6 +108,8 @@ export default function ReturnsPage() {
                 <CardContent>
                     {loading ? (
                         <div className="text-center py-8">Loading returns...</div>
+                    ) : error ? (
+                        <div className="text-center py-8 text-red-500">Failed to load returns.</div>
                     ) : returns.length === 0 ? (
                         <div className="text-center py-8 text-muted-foreground">
                             No return requests found.
@@ -88,17 +119,15 @@ export default function ReturnsPage() {
                             <TableHeader>
                                 <TableRow>
                                     <TableHead>Return ID</TableHead>
-                                    <TableHead>Product</TableHead>
-                                    <TableHead>Customer</TableHead>
                                     <TableHead>Order Ref</TableHead>
+                                    <TableHead>Product</TableHead>
                                     <TableHead>Reason</TableHead>
-                                    <TableHead>Amount</TableHead>
                                     <TableHead>Status</TableHead>
                                     <TableHead className="text-right">Date</TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {filteredReturns.map((item: ReturnRequest) => (
+                                {filteredReturns.map((item: ReturnItem) => (
                                     <TableRow
                                         key={item._id}
                                         className="cursor-pointer hover:bg-muted/50"
@@ -107,43 +136,30 @@ export default function ReturnsPage() {
                                         <TableCell className="font-mono text-xs">
                                             {item._id.slice(-6).toUpperCase()}
                                         </TableCell>
+                                        <TableCell className="font-mono text-xs text-muted-foreground">
+                                            {item.sellerOrderId ? item.sellerOrderId.slice(-6).toUpperCase() : "N/A"}
+                                        </TableCell>
                                         <TableCell>
                                             <div className="flex items-center gap-3">
                                                 <div className="h-10 w-10 rounded border bg-muted/20 overflow-hidden shrink-0">
-                                                    {typeof item.sellerOrderId?.productId === 'object' && (item.sellerOrderId.productId as Product)?.images?.[0] ? (
-                                                        <img src={(item.sellerOrderId.productId as Product).images[0]} alt="" className="h-full w-full object-cover" />
+                                                    {item.products?.[0]?.images?.[0] ? (
+                                                        <img src={item.products[0].images[0]} alt="" className="h-full w-full object-cover" />
                                                     ) : (
                                                         <div className="h-full w-full flex items-center justify-center bg-gray-100 text-[10px]">Img</div>
                                                     )}
                                                 </div>
                                                 <div className="flex flex-col max-w-[150px]">
                                                     <span className="font-medium text-sm truncate">
-                                                        {item.sellerOrderId?.titleSnapshot || (typeof item.sellerOrderId?.productId === 'object' ? (item.sellerOrderId.productId as Product).title : 'Product')}
+                                                        {item.products?.[0]?.title || "Product"}
                                                     </span>
-                                                    <span className="text-xs text-muted-foreground">Qty: {item.sellerOrderId?.quantity}</span>
                                                 </div>
                                             </div>
                                         </TableCell>
                                         <TableCell>
-                                            <div className="flex flex-col">
-                                                <span className="text-sm font-medium">{item.userId.name}</span>
-                                                <span className="text-xs text-muted-foreground">{item.userId.email}</span>
-                                            </div>
-                                        </TableCell>
-                                        <TableCell className="font-mono text-xs text-muted-foreground">
-                                            {typeof item.sellerOrderId?.parentOrderId === 'string'
-                                                ? item.sellerOrderId.parentOrderId.slice(-6)
-                                                : item.sellerOrderId?.parentOrderId?._id.slice(-6) || 'N/A'
-                                            }
-                                        </TableCell>
-                                        <TableCell>
-                                            <div className="flex flex-col max-w-[180px]">
+                                            <div className="flex flex-col max-w-[220px]">
                                                 <span className="text-sm truncate" title={item.reason}>{item.reason}</span>
                                                 <span className="text-xs text-muted-foreground truncate" title={item.description}>{item.description}</span>
                                             </div>
-                                        </TableCell>
-                                        <TableCell className="font-medium">
-                                            ₹{item.refundAmount}
                                         </TableCell>
                                         <TableCell>
                                             <Badge variant="outline" className={`${getStatusStyle(item.status)} border-0`}>
@@ -165,6 +181,7 @@ export default function ReturnsPage() {
                 open={isSheetOpen}
                 onOpenChange={setIsSheetOpen}
                 returnRequest={selectedReturn}
+                onStatusUpdated={handleRefetch}
             />
         </div>
     );

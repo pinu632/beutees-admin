@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,9 +18,10 @@ import {
     SelectValue,
 } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
-import { useAppDispatch, useAppSelector } from '@/store/hooks';
+import { useAppDispatch } from '@/store/hooks';
 import { createProduct } from '../store/productSlice';
-
+import { useQuery } from '@apollo/client/react';
+import { GET_BRANDS, GET_CATEGORIES } from '../graphql/queries';
 
 interface AddProductSheetProps {
     open: boolean;
@@ -31,29 +32,41 @@ interface ProductFormData {
     title: string;
     description: string;
     price: number;
+    discountPrice?: number;
     brandId: string;
     categoryId: string;
+    sellerId: string;
     image: string; // Simplified for single image URL input
     isActive: boolean;
+    tags: string; // Comma separated for input
+    ingredients: string; // Comma separated
+    skinType: string; // Comma separated
+    howToUse: string;
+    ratingAverage?: number;
+    ratingCount?: number;
 }
 
 export function AddProductSheet({ open, onOpenChange }: AddProductSheetProps) {
     const dispatch = useAppDispatch();
-    const { items: categories } = useAppSelector((state) => state.categories);
-    const { items: brands } = useAppSelector((state) => state.brands);
+
+    // GraphQL Data
+    const { data: catData } = useQuery(GET_CATEGORIES);
+    //@ts-ignore
+    const categories: any[] = catData?.categories || [];
+
+    const { data: brandData } = useQuery(GET_BRANDS);
+    //@ts-ignore
+    const brands: any[] = brandData?.brands || [];
+
     const { register, handleSubmit, reset, setValue, formState: { errors } } = useForm<ProductFormData>({
         defaultValues: {
-            isActive: true
+            isActive: true,
+            ratingAverage: 4.5,
+            ratingCount: 0,
+            sellerId: "6987309d6b3633030ebe5ada" // Default sample seller ID
         }
     });
     const [loading, setLoading] = useState(false);
-
-    // Ensure options are loaded
-    useEffect(() => {
-        if (open) {
-            // Optional: re-fetch if needed, or rely on parent page
-        }
-    }, [open]);
 
     const onSubmit = async (data: ProductFormData) => {
         setLoading(true);
@@ -62,7 +75,13 @@ export function AddProductSheet({ open, onOpenChange }: AddProductSheetProps) {
             const payload = {
                 ...data,
                 price: Number(data.price),
+                discountPrice: data.discountPrice ? Number(data.discountPrice) : undefined,
+                ratingAverage: data.ratingAverage ? Number(data.ratingAverage) : undefined,
+                ratingCount: data.ratingCount ? Number(data.ratingCount) : undefined,
                 images: [data.image], // Convert single string to array
+                tags: data.tags ? data.tags.split(',').map(s => s.trim()) : [],
+                ingredients: data.ingredients ? data.ingredients.split(',').map(s => s.trim()) : [],
+                skinType: data.skinType ? data.skinType.split(',').map(s => s.trim()) : [],
             };
 
             await dispatch(createProduct(payload)).unwrap();
@@ -153,20 +172,15 @@ export function AddProductSheet({ open, onOpenChange }: AddProductSheetProps) {
                             {errors.price && <span className="text-red-500 text-xs">{errors.price.message}</span>}
                         </div>
 
-                        <div className="flex items-end pb-2">
-                            <div className="flex items-center space-x-2">
-                                <Checkbox
-                                    id="isActive"
-                                    onCheckedChange={(checked) => setValue('isActive', checked as boolean)}
-                                    defaultChecked={true}
-                                />
-                                <label
-                                    htmlFor="isActive"
-                                    className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
-                                >
-                                    Active Status
-                                </label>
-                            </div>
+                        <div className="space-y-2">
+                            <label htmlFor="discountPrice" className="text-sm font-medium">Discount Price</label>
+                            <Input
+                                id="discountPrice"
+                                type="number"
+                                step="0.01"
+                                {...register("discountPrice")}
+                                placeholder="₹0.00"
+                            />
                         </div>
                     </div>
 
@@ -178,6 +192,67 @@ export function AddProductSheet({ open, onOpenChange }: AddProductSheetProps) {
                             placeholder="https://..."
                         />
                         {errors.image && <span className="text-red-500 text-xs">{errors.image.message}</span>}
+                    </div>
+
+                    {/* Additional Details */}
+                    <div className="grid grid-cols-2 gap-4">
+                        <div className="space-y-2">
+                            <label htmlFor="tags" className="text-sm font-medium">Tags (comma separated)</label>
+                            <Input
+                                id="tags"
+                                {...register("tags")}
+                                placeholder="demo, cleanser, nars-style"
+                            />
+                        </div>
+                        <div className="space-y-2">
+                            <label htmlFor="ingredients" className="text-sm font-medium">Ingredients (comma separated)</label>
+                            <Input
+                                id="ingredients"
+                                {...register("ingredients")}
+                                placeholder="Aqua, Glycerin..."
+                            />
+                        </div>
+                    </div>
+
+                    <div className="space-y-2">
+                        <label htmlFor="skinType" className="text-sm font-medium">Skin Type (comma separated)</label>
+                        <Input
+                            id="skinType"
+                            {...register("skinType")}
+                            placeholder="normal, combination"
+                        />
+                    </div>
+
+                    <div className="space-y-2">
+                        <label htmlFor="howToUse" className="text-sm font-medium">How To Use</label>
+                        <Textarea
+                            id="howToUse"
+                            {...register("howToUse")}
+                            placeholder="Apply to damp skin..."
+                        />
+                    </div>
+
+                    <div className="space-y-2">
+                        <label htmlFor="sellerId" className="text-sm font-medium">Seller ID</label>
+                        <Input
+                            id="sellerId"
+                            {...register("sellerId", { required: "Seller ID is required" })}
+                            placeholder="Seller ID"
+                        />
+                    </div>
+
+                    <div className="flex items-center space-x-2 pt-2">
+                        <Checkbox
+                            id="isActive"
+                            onCheckedChange={(checked) => setValue('isActive', checked as boolean)}
+                            defaultChecked={true}
+                        />
+                        <label
+                            htmlFor="isActive"
+                            className="text-sm font-medium leading-none"
+                        >
+                            Active Status
+                        </label>
                     </div>
 
                     <div className="flex justify-end gap-2 pt-4">

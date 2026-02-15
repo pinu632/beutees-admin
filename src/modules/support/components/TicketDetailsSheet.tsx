@@ -1,6 +1,7 @@
-import { useState } from 'react';
-import { useDispatch } from 'react-redux';
-import type { AppDispatch } from '@/store/store';
+import { useState } from "react";
+import { useDispatch } from "react-redux";
+import { useQuery } from "@apollo/client/react";
+import type { AppDispatch } from "@/store/store";
 import {
     Sheet,
     SheetContent,
@@ -15,65 +16,163 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select";
-import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { format } from "date-fns";
 import { Loader2, Send } from "lucide-react";
-import { format } from 'date-fns';
-import {
-    addTicketMessage,
-    updateTicketStatus,
-    type Ticket
-} from '@/modules/support/store/ticketSlice';
+import { updateTicketStatus, addTicketMessage } from "@/modules/support/store/ticketSlice";
+import { GET_TICKET_MESSAGES } from "@/modules/support/graphql/queries";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Textarea } from "@/components/ui/textarea";
+import { Button } from "@/components/ui/button";
+
+interface TicketDetails {
+    _id: string;
+    ticketId: string;
+    subject: string;
+    description: string;
+    type: string;
+    status: string;
+    priority: string;
+    source?: string | null;
+    category?: string | null;
+    subCategory?: string | null;
+    createdAt: string;
+    updatedAt: string;
+    user?: {
+        name?: string | null;
+        email?: string | null;
+    } | null;
+    sellerOrder?: {
+        _id: string;
+        parentOrderId: string;
+        status: string;
+    } | null;
+    orderItem?: {
+        _id: string;
+        titleSnapshot?: string | null;
+        quantity?: number | null;
+        price?: number | null;
+        status?: string | null;
+        refundAmount?: number | null;
+        product?: {
+            title?: string | null;
+            images?: string[] | null;
+            brandId?: {
+                name?: string | null;
+            } | null;
+            seller?: {
+                storeName?: string | null;
+                ownerName?: string | null;
+            } | null;
+        } | null;
+    } | null;
+}
+
+interface TicketMessage {
+    _id: string;
+    ticketId: string;
+    senderType: string;
+    senderId?: string | null;
+    message: string;
+    attachments?: string[];
+    isInternal?: boolean;
+    createdAt: string;
+    updatedAt: string;
+}
 
 interface TicketDetailsSheetProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    ticket: Ticket | null;
+    ticket: TicketDetails | null;
+    loading?: boolean;
+    error?: string | null;
+    onUpdated?: () => void | Promise<void>;
 }
 
-export default function TicketDetailsSheet({ open, onOpenChange, ticket }: TicketDetailsSheetProps) {
+export default function TicketDetailsSheet({
+    open,
+    onOpenChange,
+    ticket,
+    loading = false,
+    error = null,
+    onUpdated,
+}: TicketDetailsSheetProps) {
     const dispatch = useDispatch<AppDispatch>();
-    const [newMessage, setNewMessage] = useState('');
-    const [isSubmitting, setIsSubmitting] = useState(false);
+    const [newMessage, setNewMessage] = useState("");
+    const [isSending, setIsSending] = useState(false);
 
-    if (!ticket) return null;
+    const {
+        data: messagesData,
+        loading: messagesLoading,
+        refetch: refetchMessages,
+    } = useQuery(GET_TICKET_MESSAGES, {
+        variables: { ticketId: ticket?._id || "" },
+        skip: !open || !ticket?._id,
+        fetchPolicy: "network-only",
+    });
+
+    //@ts-ignore
+    const messages: TicketMessage[] = messagesData?.ticketMessages || [];
 
     const handleStatusChange = async (value: string) => {
+        if (!ticket?._id) return;
         await dispatch(updateTicketStatus({ id: ticket._id, status: value }));
+        if (onUpdated) {
+            await onUpdated();
+        }
     };
 
     const handleSendMessage = async () => {
-        if (!newMessage.trim()) return;
-        setIsSubmitting(true);
-        await dispatch(addTicketMessage({ id: ticket._id, message: newMessage }));
-        setNewMessage('');
-        setIsSubmitting(false);
+        if (!ticket?._id || !newMessage.trim()) return;
+        setIsSending(true);
+        try {
+            await dispatch(addTicketMessage({
+                ticketId: ticket._id,
+                message: newMessage.trim(),
+                attachments: [],
+                isInternal: false,
+            })).unwrap();
+            setNewMessage("");
+            await refetchMessages();
+        } finally {
+            setIsSending(false);
+        }
+    };
+
+    const getPriorityColor = (value: string) => {
+        switch (value) {
+            case "HIGH": return "bg-red-100 text-red-800";
+            case "MEDIUM": return "bg-orange-100 text-orange-800";
+            case "LOW": return "bg-green-100 text-green-800";
+            default: return "bg-gray-100 text-gray-800";
+        }
     };
 
     return (
         <Sheet open={open} onOpenChange={onOpenChange}>
-            <SheetContent className="w-[400px] sm:w-[540px] flex flex-col p-0">
-                <SheetHeader className="p-6 pb-2">
-                    <div className="flex justify-between items-start">
+            <SheetContent
+                side="right"
+                className="w-full sm:max-w-none sm:w-[980px] lg:w-[1120px] p-0 flex flex-col"
+            >
+                <SheetHeader className="p-6 pb-3 border-b">
+                    <div className="flex justify-between items-start gap-3">
                         <div>
-                            <SheetTitle>{ticket.ticketId}</SheetTitle>
+                            <SheetTitle>{ticket?.ticketId || "Ticket Details"}</SheetTitle>
                             <SheetDescription className="mt-1">
-                                Created on {format(new Date(ticket.createdAt), 'PPP')}
+                                {ticket?.createdAt ? `Created on ${format(new Date(ticket.createdAt), "PPP")}` : "Loading details"}
                             </SheetDescription>
                         </div>
-                        <Select
-                            defaultValue={ticket.status}
-                            onValueChange={handleStatusChange}
-                        >
-                            <SelectTrigger className="w-[140px]">
+                        <Select value={ticket?.status || ""} onValueChange={handleStatusChange} disabled={!ticket || loading}>
+                            <SelectTrigger className="w-[150px]">
                                 <SelectValue placeholder="Status" />
                             </SelectTrigger>
                             <SelectContent>
                                 <SelectItem value="OPEN">Open</SelectItem>
-                                <SelectItem value="PENDING">Pending</SelectItem>
+                                <SelectItem value="ASSIGNED">Assigned</SelectItem>
+                                <SelectItem value="PENDING_USER">Pending User</SelectItem>
+                                <SelectItem value="PENDING_SELLER">Pending Seller</SelectItem>
+                                <SelectItem value="ESCALATED">Escalated</SelectItem>
                                 <SelectItem value="RESOLVED">Resolved</SelectItem>
                                 <SelectItem value="CLOSED">Closed</SelectItem>
                             </SelectContent>
@@ -81,103 +180,136 @@ export default function TicketDetailsSheet({ open, onOpenChange, ticket }: Ticke
                     </div>
                 </SheetHeader>
 
-                <div className="flex-1 overflow-hidden flex flex-col">
-                    <ScrollArea className="flex-1 p-6 pt-2">
-                        {/* Ticket Info */}
-                        <div className="space-y-4 mb-6">
-                            <div>
-                                <h4 className="text-sm font-medium mb-1">Subject</h4>
-                                <p className="text-sm text-gray-700">{ticket.subject}</p>
+                <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-5">
+                    <div className="lg:col-span-2 p-6 space-y-4 overflow-y-auto border-r">
+                        {loading ? (
+                            <div className="flex items-center justify-center h-48 text-muted-foreground gap-2">
+                                <Loader2 className="h-5 w-5 animate-spin" />
+                                Loading ticket details...
                             </div>
-                            <div>
-                                <h4 className="text-sm font-medium mb-1">Description</h4>
-                                <p className="text-sm text-gray-600 bg-gray-50 p-3 rounded-md">
-                                    {ticket.description}
-                                </p>
+                        ) : error ? (
+                            <div className="flex items-center justify-center h-48 text-red-500">{error}</div>
+                        ) : !ticket ? (
+                            <div className="flex items-center justify-center h-48 text-muted-foreground">
+                                Ticket details not found.
                             </div>
+                        ) : (
+                            <>
+                                <div className="flex items-center gap-2">
+                                    <Badge variant="outline">{ticket.type}</Badge>
+                                    <Badge variant="outline" className={getPriorityColor(ticket.priority)}>
+                                        {ticket.priority}
+                                    </Badge>
+                                    <Badge variant="outline">{ticket.status}</Badge>
+                                </div>
 
-                            {/* Product Info */}
-                            {ticket.sellerOrderId && ticket.sellerOrderId.productId && (
-                                <div className="border rounded-md p-3 flex gap-3 items-center">
-                                    <img
-                                        src={ticket.sellerOrderId.productId.images?.[0] || '/placeholder.png'}
-                                        alt={ticket.sellerOrderId.productId.title}
-                                        className="w-12 h-12 object-cover rounded"
-                                    />
-                                    <div className="flex-1 min-w-0">
-                                        <p className="text-sm font-medium truncate">
-                                            {ticket.sellerOrderId.productId.title}
-                                        </p>
-                                        <p className="text-xs text-gray-500">
-                                            Store: {ticket.sellerId?.storeName || 'N/A'}
-                                        </p>
+                                <div>
+                                    <h4 className="text-sm font-medium mb-1">Subject</h4>
+                                    <p className="text-sm text-gray-800">{ticket.subject}</p>
+                                </div>
+
+                                <div>
+                                    <h4 className="text-sm font-medium mb-1">Description</h4>
+                                    <p className="text-sm text-gray-600 bg-gray-50 p-3 rounded-md">
+                                        {ticket.description}
+                                    </p>
+                                </div>
+
+                                <Separator />
+
+                                <div className="grid grid-cols-1 gap-3 text-sm">
+                                    <div>
+                                        <p className="text-xs text-muted-foreground">Customer</p>
+                                        <p>{ticket.user?.name || "N/A"}</p>
+                                        <p className="text-muted-foreground">{ticket.user?.email || "N/A"}</p>
+                                    </div>
+                                    <div>
+                                        <p className="text-xs text-muted-foreground">Order Ref</p>
+                                        <p className="font-mono">{ticket.sellerOrder?._id || "N/A"}</p>
+                                        <p className="text-xs text-muted-foreground">Status: {ticket.sellerOrder?.status || "N/A"}</p>
                                     </div>
                                 </div>
-                            )}
-                        </div>
 
-                        <Separator className="my-4" />
-
-                        {/* Messages */}
-                        <div className="space-y-4">
-                            <h4 className="text-sm font-medium">Messages</h4>
-                            {ticket.messages.length === 0 ? (
-                                <p className="text-sm text-gray-400 italic text-center py-4">
-                                    No messages yet.
-                                </p>
-                            ) : (
-                                <div className="space-y-4">
-                                    {ticket.messages.map((msg) => (
-                                        <div
-                                            key={msg._id}
-                                            className={`flex gap-3 ${msg.senderRole === 'ADMIN' || msg.senderRole === 'SUPPORT' ? 'flex-row-reverse' : ''}`}
-                                        >
-                                            <Avatar className="w-8 h-8">
-                                                <AvatarFallback>
-                                                    {msg.senderRole === 'USER' ? 'U' : 'A'}
-                                                </AvatarFallback>
-                                            </Avatar>
-                                            <div className={`max-w-[80%] rounded-lg p-3 text-sm ${msg.senderRole === 'ADMIN' || msg.senderRole === 'SUPPORT'
-                                                ? 'bg-primary text-primary-foreground'
-                                                : 'bg-gray-100'
-                                                }`}>
-                                                <p>{msg.message}</p>
-                                                <p className={`text-[10px] mt-1 opacity-70 ${msg.senderRole === 'ADMIN' || msg.senderRole === 'SUPPORT'
-                                                    ? 'text-primary-foreground'
-                                                    : 'text-gray-500'
-                                                    }`}>
-                                                    {format(new Date(msg.timestamp), 'MMM d, h:mm a')}
-                                                </p>
+                                {ticket.orderItem ? (
+                                    <>
+                                        <Separator />
+                                        <div className="space-y-2">
+                                            <h4 className="text-sm font-medium">Order Item</h4>
+                                            <div className="border rounded-md p-3 flex gap-3 items-center">
+                                                <img
+                                                    src={ticket.orderItem.product?.images?.[0] || "/placeholder.png"}
+                                                    alt={ticket.orderItem.titleSnapshot || ticket.orderItem.product?.title || "Product"}
+                                                    className="w-14 h-14 object-cover rounded"
+                                                />
+                                                <div className="flex-1 min-w-0">
+                                                    <p className="text-sm font-medium truncate">
+                                                        {ticket.orderItem.titleSnapshot || ticket.orderItem.product?.title || "Product"}
+                                                    </p>
+                                                    <p className="text-xs text-muted-foreground">
+                                                        Brand: {ticket.orderItem.product?.brandId?.name || "N/A"}
+                                                    </p>
+                                                    <p className="text-xs text-muted-foreground">
+                                                        Qty: {ticket.orderItem.quantity ?? "N/A"} | Price: {ticket.orderItem.price ?? "N/A"}
+                                                    </p>
+                                                </div>
                                             </div>
                                         </div>
-                                    ))}
+                                    </>
+                                ) : null}
+                            </>
+                        )}
+                    </div>
+
+                    <div className="lg:col-span-3 min-h-0 flex flex-col">
+                        <div className="px-6 pt-6 pb-3 border-b">
+                            <h4 className="text-sm font-semibold">Messages</h4>
+                        </div>
+
+                        <ScrollArea className="flex-1 px-6 py-4">
+                            {messagesLoading ? (
+                                <div className="flex items-center justify-center h-40 text-muted-foreground gap-2">
+                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                    Loading messages...
+                                </div>
+                            ) : messages.length === 0 ? (
+                                <div className="flex items-center justify-center h-40 text-muted-foreground">
+                                    No messages yet.
+                                </div>
+                            ) : (
+                                <div className="space-y-3">
+                                    {messages.map((msg) => {
+                                        const isAgent = msg.senderType === "AGENT" || msg.senderType === "ADMIN" || msg.senderType === "SUPPORT";
+                                        return (
+                                            <div key={msg._id} className={`flex ${isAgent ? "justify-end" : "justify-start"}`}>
+                                                <div className={`max-w-[75%] rounded-lg px-3 py-2 text-sm ${isAgent ? "bg-primary text-primary-foreground" : "bg-muted"}`}>
+                                                    <p className="whitespace-pre-wrap">{msg.message}</p>
+                                                    <p className={`text-[10px] mt-1 ${isAgent ? "text-primary-foreground/80" : "text-muted-foreground"}`}>
+                                                        {format(new Date(msg.createdAt), "MMM d, h:mm a")}
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
                                 </div>
                             )}
-                        </div>
-                    </ScrollArea>
+                        </ScrollArea>
 
-                    {/* Message Input */}
-                    <div className="p-4 border-t bg-white">
-                        <div className="flex gap-2">
-                            <Textarea
-                                value={newMessage}
-                                onChange={(e) => setNewMessage(e.target.value)}
-                                placeholder="Type your reply..."
-                                className="resize-none"
-                                rows={2}
-                            />
-                            <Button
-                                size="icon"
-                                className="h-auto w-12"
-                                onClick={handleSendMessage}
-                                disabled={isSubmitting || !newMessage.trim()}
-                            >
-                                {isSubmitting ? (
-                                    <Loader2 className="h-4 w-4 animate-spin" />
-                                ) : (
-                                    <Send className="h-4 w-4" />
-                                )}
-                            </Button>
+                        <div className="p-4 border-t">
+                            <div className="flex gap-2">
+                                <Textarea
+                                    value={newMessage}
+                                    onChange={(e) => setNewMessage(e.target.value)}
+                                    placeholder="Type your message..."
+                                    className="resize-none min-h-[68px]"
+                                />
+                                <Button
+                                    onClick={handleSendMessage}
+                                    disabled={isSending || !newMessage.trim() || !ticket?._id}
+                                    className="h-auto px-4"
+                                >
+                                    {isSending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                                </Button>
+                            </div>
                         </div>
                     </div>
                 </div>

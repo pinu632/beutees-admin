@@ -86,6 +86,7 @@ const iamSlice = createSlice({
             state.error = null;
         });
         builder.addCase(fetchUsers.fulfilled, (state, action) => {
+            console.log(action.payload);
             state.loading = false;
             state.users = action.payload.data;
             state.total = action.payload.total;

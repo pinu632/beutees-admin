@@ -1,13 +1,12 @@
 import { useState, useEffect } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, type SubmitHandler, type FieldValues, type Resolver } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-// import { useTranslation } from "react-i18next";
-import { Loader2 } from "lucide-react";
+import { Loader2, X, Plus, Search } from "lucide-react";
+import { useQuery, useLazyQuery } from "@apollo/client/react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-// import { Textarea } from "@/components/ui/textarea"; // Assuming you have this or standard textarea
 import {
     Sheet,
     SheetContent,
@@ -24,22 +23,43 @@ import {
     SelectValue,
 } from "@/components/ui/select";
 import { campaignService } from "@/services/campaignService";
-// import { useToast } from "@/components/ui/use-toast"; // Assuming toast exists
+import { Switch } from "@/components/ui/switch";
+import { GET_CATEGORIES, GET_PRODUCTS } from "@/modules/catalog/graphql/queries";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Checkbox } from "@/components/ui/checkbox";
+
+interface Category {
+    _id: string;
+    name: string;
+}
+
+interface Product {
+    _id: string;
+    title: string;
+    images: string[];
+}
 
 const campaignSchema = z.object({
     title: z.string().min(1, "Title is required"),
     description: z.string().optional(),
-    brandId: z.string().min(1, "Brand is required"),
+    type: z.enum(["BANNER", "COUPON", "PRODUCT_DISCOUNT", "CATEGORY_DISCOUNT"]),
+    imageUrl: z.string().optional(),
+    discount: z.object({
+        type: z.enum(["PERCENTAGE", "FLAT"]),
+        value: z.coerce.number(),
+        maxDiscount: z.coerce.number().optional(),
+    }).optional(),
+    couponCode: z.string().optional(),
+    platform: z.enum(["APP", "WEB", "ALL", "EMAIL", "NOTIFICATION"]).default("ALL"),
+    minOrderValue: z.coerce.number().optional(),
     startDate: z.string().min(1, "Start date is required"),
     endDate: z.string().min(1, "End date is required"),
-    discountPercentage: z.string().transform((val) => Number(val)).pipe(z.number().min(0).max(100)).optional(),
-    // products: z.array(z.string()).optional(), // Identifying products for now might be complex, skipping or assuming generic input for now
+    isActive: z.boolean().default(true),
+    applicableCategories: z.array(z.string()).optional(),
+    applicableProducts: z.array(z.string()).optional(),
 });
 
 type CampaignForm = z.infer<typeof campaignSchema>;
-
-// Mock brands removed
-import { brandService, type Brand } from "@/services/brandService";
 
 interface CreateCampaignSheetProps {
     onCampaignCreated?: () => void;
@@ -48,58 +68,101 @@ interface CreateCampaignSheetProps {
 export function CreateCampaignSheet({ onCampaignCreated }: CreateCampaignSheetProps) {
     const [open, setOpen] = useState(false);
     const [loading, setLoading] = useState(false);
-    const [brands, setBrands] = useState<Brand[]>([]);
 
-    useEffect(() => {
-        if (open) {
-            const fetchBrands = async () => {
-                try {
-                    const data = await brandService.getAllBrands();
-                    setBrands(Array.isArray(data) ? data : data.brands || []);
-                } catch (error) {
-                    console.error("Failed to fetch brands", error);
-                }
-            };
-            fetchBrands();
+    // Data Fetching
+    const { data: categoriesData } = useQuery<{ categories: Category[] }>(GET_CATEGORIES);
+    const [searchProducts, { data: productsData, loading: productsLoading }] = useLazyQuery<{ products: Product[] }>(GET_PRODUCTS);
+
+    const [selectedProducts, setSelectedProducts] = useState<Product[]>([]);
+    const [productSearchTerm, setProductSearchTerm] = useState("");
+
+    const { register, handleSubmit, reset, setValue, watch, formState: { errors } } = useForm<CampaignForm>({
+        resolver: zodResolver(campaignSchema) as Resolver<CampaignForm>,
+        defaultValues: {
+            type: "CATEGORY_DISCOUNT",
+            platform: "ALL",
+            isActive: true,
+            applicableCategories: [],
+            applicableProducts: [],
         }
-    }, [open]);
-
-    // const { toast } = useToast();
-
-    const { register, handleSubmit, reset, setValue, formState: { errors } } = useForm<CampaignForm>({
-        //@ts-ignore
-        resolver: zodResolver(campaignSchema),
     });
 
-    const onSubmit = async (data: CampaignForm) => {
+    const selectedType = watch("type");
+    const applicableCategories = watch("applicableCategories") || [];
+
+    // Reset selections on type change
+    useEffect(() => {
+        if (selectedType !== 'CATEGORY_DISCOUNT') {
+            setValue('applicableCategories', []);
+        }
+        if (selectedType !== 'PRODUCT_DISCOUNT') {
+            setSelectedProducts([]);
+            setValue('applicableProducts', []);
+        }
+    }, [selectedType, setValue]);
+
+
+    // Product Search Debounce
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            if (productSearchTerm) {
+                searchProducts({ variables: { search: productSearchTerm, limit: 10 } });
+            }
+        }, 500);
+        return () => clearTimeout(timer);
+    }, [productSearchTerm, searchProducts]);
+
+
+    const handleCategoryToggle = (categoryId: string) => {
+        const current = applicableCategories || [];
+        const updated = current.includes(categoryId)
+            ? current.filter(id => id !== categoryId)
+            : [...current, categoryId];
+        setValue('applicableCategories', updated);
+    };
+
+    const handleProductSelect = (product: Product) => {
+        if (!selectedProducts.find(p => p._id === product._id)) {
+            const updated = [...selectedProducts, product];
+            setSelectedProducts(updated);
+            setValue('applicableProducts', updated.map(p => p._id));
+        }
+    };
+
+    const handleProductRemove = (productId: string) => {
+        const updated = selectedProducts.filter(p => p._id !== productId);
+        setSelectedProducts(updated);
+        setValue('applicableProducts', updated.map(p => p._id));
+    };
+
+    const onSubmit: SubmitHandler<FieldValues> = async (rawData) => {
+        const data = rawData as CampaignForm;
         setLoading(true);
         try {
             await campaignService.createCampaign({
                 ...data,
                 startDate: new Date(data.startDate).toISOString(),
                 endDate: new Date(data.endDate).toISOString(),
+                discount: data.discount?.value ? data.discount : undefined,
+                applicableCategories: data.applicableCategories?.length ? data.applicableCategories : undefined,
+                applicableProducts: data.applicableProducts?.length ? data.applicableProducts : undefined,
             });
-            // toast({ title: "Success", description: "Campaign created successfully" });
             reset();
             setOpen(false);
             if (onCampaignCreated) onCampaignCreated();
         } catch (error) {
             console.error("Failed to create campaign", error);
-            // toast({ title: "Error", description: "Failed to create campaign", variant: "destructive" });
         } finally {
             setLoading(false);
         }
     };
-
-    // To properly fetch brands, we assume there's a BrandService or similar. 
-    // Using mock brands for now as requested to focus on campaign structure.
 
     return (
         <Sheet open={open} onOpenChange={setOpen}>
             <SheetTrigger asChild>
                 <Button>Create Campaign</Button>
             </SheetTrigger>
-            <SheetContent className="sm:max-w-[540px] overflow-y-auto">
+            <SheetContent className="w-[400px] sm:min-w-[640px] md:min-w-[800px] lg:min-w-[1000px] overflow-y-auto">
                 <SheetHeader>
                     <SheetTitle>Create New Campaign</SheetTitle>
                     <SheetDescription>
@@ -107,63 +170,208 @@ export function CreateCampaignSheet({ onCampaignCreated }: CreateCampaignSheetPr
                     </SheetDescription>
                 </SheetHeader>
 
-                <form onSubmit={handleSubmit(onSubmit as any)} className="space-y-6 mt-6">
-                    <div className="space-y-2">
+                <form onSubmit={handleSubmit(onSubmit)} className="grid grid-cols-2 gap-4 mt-6">
+                    <div className="space-y-2 col-span-2">
                         <Label htmlFor="title">Campaign Title</Label>
                         <Input id="title" {...register("title")} placeholder="e.g., Summer Sale 2024" />
                         {errors.title && <p className="text-red-500 text-sm">{errors.title.message}</p>}
                     </div>
 
-                    <div className="space-y-2">
-                        <Label htmlFor="brandId">Brand</Label>
-                        <Select onValueChange={(val) => setValue("brandId", val)}>
+                    <div className="space-y-2 col-span-1">
+                        <Label htmlFor="type">Campaign Type</Label>
+                        <Select onValueChange={(val) => setValue("type", val as CampaignForm['type'])} defaultValue="CATEGORY_DISCOUNT">
                             <SelectTrigger>
-                                <SelectValue placeholder="Select Brand" />
+                                <SelectValue placeholder="Select Type" />
                             </SelectTrigger>
                             <SelectContent>
-                                {brands.map((brand) => (
-                                    <SelectItem key={brand._id} value={brand._id}>
-                                        {brand.name}
-                                    </SelectItem>
-                                ))}
+                                <SelectItem value="BANNER">Banner</SelectItem>
+                                <SelectItem value="COUPON">Coupon</SelectItem>
+                                <SelectItem value="PRODUCT_DISCOUNT">Product Discount</SelectItem>
+                                <SelectItem value="CATEGORY_DISCOUNT">Category Discount</SelectItem>
                             </SelectContent>
                         </Select>
-                        {errors.brandId && <p className="text-red-500 text-sm">{errors.brandId.message}</p>}
+                        {errors.type && <p className="text-red-500 text-sm">{errors.type.message}</p>}
                     </div>
 
-                    <div className="grid grid-cols-2 gap-4">
-                        <div className="space-y-2">
-                            <Label htmlFor="startDate">Start Date</Label>
-                            <Input id="startDate" type="datetime-local" {...register("startDate")} />
-                            {errors.startDate && <p className="text-red-500 text-sm">{errors.startDate.message}</p>}
+                    <div className="space-y-2 col-span-1">
+                        <Label htmlFor="platform">Platform</Label>
+                        <Select onValueChange={(val) => setValue("platform", val as CampaignForm['platform'])} defaultValue="ALL">
+                            <SelectTrigger>
+                                <SelectValue placeholder="Platform" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="ALL">All</SelectItem>
+                                <SelectItem value="APP">App</SelectItem>
+                                <SelectItem value="WEB">Web</SelectItem>
+                                <SelectItem value="EMAIL">Email</SelectItem>
+                                <SelectItem value="NOTIFICATION">Notification</SelectItem>
+                            </SelectContent>
+                        </Select>
+                    </div>
+
+                    <div className="space-y-2 col-span-1">
+                        <Label htmlFor="startDate">Start Date</Label>
+                        <Input id="startDate" type="datetime-local" {...register("startDate")} />
+                        {errors.startDate && <p className="text-red-500 text-sm">{errors.startDate.message}</p>}
+                    </div>
+                    <div className="space-y-2 col-span-1">
+                        <Label htmlFor="endDate">End Date</Label>
+                        <Input id="endDate" type="datetime-local" {...register("endDate")} />
+                        {errors.endDate && <p className="text-red-500 text-sm">{errors.endDate.message}</p>}
+                    </div>
+
+                    <div className="space-y-2 col-span-1">
+                        <Label htmlFor="minOrderValue">Min Order Value</Label>
+                        <Input id="minOrderValue" type="number" {...register("minOrderValue")} placeholder="0" />
+                    </div>
+
+                    {selectedType === 'COUPON' && (
+                        <div className="space-y-2 col-span-1">
+                            <Label htmlFor="couponCode">Coupon Code</Label>
+                            <Input id="couponCode" {...register("couponCode")} placeholder="e.g., SUMMER25" />
                         </div>
-                        <div className="space-y-2">
-                            <Label htmlFor="endDate">End Date</Label>
-                            <Input id="endDate" type="datetime-local" {...register("endDate")} />
-                            {errors.endDate && <p className="text-red-500 text-sm">{errors.endDate.message}</p>}
+                    )}
+
+
+                    {/* Category Selection */}
+                    {selectedType === 'CATEGORY_DISCOUNT' && (
+                        <div className="space-y-2 border p-3 rounded-md bg-gray-50 dark:bg-neutral-900 col-span-2">
+                            <Label>Applicable Categories</Label>
+                            <ScrollArea className="h-40 w-full rounded-md border p-2 bg-white dark:bg-black">
+                                <div className="space-y-2">
+                                    {categoriesData?.categories?.map((cat: Category) => (
+                                        <div key={cat._id} className="flex items-center space-x-2">
+                                            <Checkbox
+                                                id={cat._id}
+                                                checked={applicableCategories.includes(cat._id)}
+                                                onCheckedChange={() => handleCategoryToggle(cat._id)}
+                                            />
+                                            <label
+                                                htmlFor={cat._id}
+                                                className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
+                                            >
+                                                {cat.name}
+                                            </label>
+                                        </div>
+                                    ))}
+                                </div>
+                            </ScrollArea>
+                            {errors.applicableCategories && (
+                                <p className="text-red-500 text-sm">{errors.applicableCategories.message}</p>
+                            )}
                         </div>
-                    </div>
+                    )}
 
-                    <div className="space-y-2">
-                        <Label htmlFor="discountPercentage">Discount Percentage (%)</Label>
-                        <Input
-                            id="discountPercentage"
-                            type="number"
-                            {...register("discountPercentage")}
-                            placeholder="0"
-                            min="0"
-                            max="100"
-                        />
-                        {errors.discountPercentage && <p className="text-red-500 text-sm">{errors.discountPercentage.message}</p>}
-                    </div>
+                    {/* Product Selection */}
+                    {selectedType === 'PRODUCT_DISCOUNT' && (
+                        <div className="space-y-3 border p-3 rounded-md bg-gray-50 dark:bg-neutral-900 col-span-2">
+                            <Label>Applicable Products</Label>
 
-                    <div className="space-y-2">
+                            {/* Search Input */}
+                            <div className="relative">
+                                <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
+                                <Input
+                                    placeholder="Search products..."
+                                    className="pl-8"
+                                    value={productSearchTerm}
+                                    onChange={(e) => setProductSearchTerm(e.target.value)}
+                                />
+                            </div>
+
+                            {/* Search Results */}
+                            {productSearchTerm && (
+                                <ScrollArea className="h-40 w-full rounded-md border p-2 bg-white dark:bg-black">
+                                    {productsLoading ? (
+                                        <div className="flex justify-center p-2"><Loader2 className="h-4 w-4 animate-spin" /></div>
+                                    ) : (
+                                        <div className="space-y-2">
+                                            {productsData?.products?.map((prod: Product) => (
+                                                <div
+                                                    key={prod._id}
+                                                    className="flex items-center justify-between p-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded cursor-pointer"
+                                                    onClick={() => handleProductSelect(prod)}
+                                                >
+                                                    <div className="flex items-center gap-2">
+                                                        {prod.images?.[0] && (
+                                                            <img src={prod.images[0]} alt={prod.title} className="h-8 w-8 object-cover rounded" />
+                                                        )}
+                                                        <span className="text-sm truncate max-w-[180px]">{prod.title}</span>
+                                                    </div>
+                                                    <Plus className="h-4 w-4" />
+                                                </div>
+                                            ))}
+                                            {!productsLoading && productsData?.products?.length === 0 && (
+                                                <p className="text-xs text-center text-muted-foreground">No products found.</p>
+                                            )}
+                                        </div>
+                                    )}
+                                </ScrollArea>
+                            )}
+
+                            {/* Selected Products List */}
+                            {selectedProducts.length > 0 && (
+                                <div>
+                                    <Label className="text-xs text-muted-foreground">Selected Products ({selectedProducts.length})</Label>
+                                    <div className="flex flex-wrap gap-2 mt-2">
+                                        {selectedProducts.map(prod => (
+                                            <div key={prod._id} className="flex items-center gap-1 bg-secondary text-secondary-foreground px-2 py-1 rounded text-xs">
+                                                <span>{prod.title.substring(0, 15)}...</span>
+                                                <X
+                                                    className="h-3 w-3 cursor-pointer hover:text-red-500"
+                                                    onClick={() => handleProductRemove(prod._id)}
+                                                />
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+
+                    <div className="space-y-2 col-span-2">
                         <Label htmlFor="description">Description</Label>
                         <Input id="description" {...register("description")} placeholder="Describe the campaign..." />
-                        {/* Using Input for now, could be Textarea if available */}
                     </div>
 
-                    <div className="flex justify-end gap-3 pt-4">
+                    <div className="space-y-2 col-span-2">
+                        <Label htmlFor="imageUrl">Image URL</Label>
+                        <Input id="imageUrl" {...register("imageUrl")} placeholder="https://example.com/image.jpg" />
+                    </div>
+
+                    {/* Discount Section - Only show if type implies discount */}
+                    {(selectedType === 'PRODUCT_DISCOUNT' || selectedType === 'CATEGORY_DISCOUNT' || selectedType === 'COUPON') && (
+                        <div className="p-4 border rounded-lg space-y-4 bg-gray-50 dark:bg-neutral-800 col-span-2 grid grid-cols-2 gap-4">
+                            <h4 className="font-medium text-sm col-span-2">Discount Details</h4>
+                            <div className="space-y-2 col-span-1">
+                                <Label>Type</Label>
+                                <Select onValueChange={(val) => setValue("discount.type", val as 'PERCENTAGE' | 'FLAT')} defaultValue="PERCENTAGE">
+                                    <SelectTrigger>
+                                        <SelectValue placeholder="Type" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="PERCENTAGE">Percentage</SelectItem>
+                                        <SelectItem value="FLAT">Flat Amount</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                            <div className="space-y-2 col-span-1">
+                                <Label>Value</Label>
+                                <Input type="number" {...register("discount.value")} placeholder="0" />
+                            </div>
+                            <div className="space-y-2 col-span-2">
+                                <Label>Max Discount (Optional)</Label>
+                                <Input type="number" {...register("discount.maxDiscount")} placeholder="0" />
+                            </div>
+                        </div>
+                    )}
+
+                    <div className="flex items-center space-x-2 col-span-2">
+                        <Switch id="isActive" defaultChecked={true} onCheckedChange={(checked) => setValue("isActive", checked)} />
+                        <Label htmlFor="isActive">Active</Label>
+                    </div>
+
+                    <div className="flex justify-end gap-3 pt-4 col-span-2">
                         <Button variant="outline" type="button" onClick={() => setOpen(false)}>
                             Cancel
                         </Button>

@@ -1,5 +1,5 @@
 import { createSlice, createAsyncThunk, type PayloadAction } from '@reduxjs/toolkit';
-import api from '@/services/api';
+import api, { callApi } from '@/services/api';
 
 export interface Address {
     fullName: string;
@@ -171,11 +171,19 @@ export const updateOrderStatus = createAsyncThunk(
     }
 );
 
+export const updateOrderItemStatus = createAsyncThunk(
+    'orders/updateSellerOrderItemStatus',
+    async ({ orderItemId, body }: { orderItemId: string; body: any }) => {
+        const response = await callApi( 'orders',`orders/items/${orderItemId}/status`,'PATCH', body);
+        return response;
+    }
+);
+
 export const createShipment = createAsyncThunk(
     'orders/createShipment',
-    async (body: { sellerOrderId: string; courierName: string; trackingNumber: string }) => {
-        const response = await api.post('/shipments/create', body);
-        return response.data;
+    async (body: { sellerOrderId: string; parentOrderId: string; sellerId: string; courierName: string }) => {
+        const response = await callApi('fulfillment', '/shipments', 'POST', body);
+        return response;
     }
 );
 
@@ -221,7 +229,7 @@ const orderSlice = createSlice({
                 state.loading = false;
                 state.error = action.error.message || 'Failed to fetch order details';
             })
-            .addCase(updateOrderStatus.fulfilled, (state, action) => {
+            .addCase(updateOrderItemStatus.fulfilled, (state, action) => {
                 const index = state.orders.findIndex(o => o._id === action.payload._id);
                 if (index !== -1) {
                     state.orders[index] = action.payload;

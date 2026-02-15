@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react';
-import { useAppDispatch, useAppSelector } from '@/store/hooks';
-import { fetchInventory, type InventoryItem } from '../store/inventorySlice';
+import { useState } from 'react';
+import { type InventoryItem } from '../store/inventorySlice';
 import { Button } from "@/components/ui/button";
 import {
     Table,
@@ -13,21 +12,19 @@ import {
 
 import { EditInventorySheet } from '../components/EditInventorySheet';
 import { RefreshCw, MapPin, Package } from 'lucide-react';
+import { useQuery } from '@apollo/client/react';
+import { GET_ALL_INVENTORY } from '../graphql/queries';
 
 export default function InventoryPage() {
-    const dispatch = useAppDispatch();
-    // @ts-ignore - Ignoring type check for now until store type is fully updated
-    const { items: inventory, loading, error } = useAppSelector((state) => state.inventory);
+    const { data, loading, error, refetch } = useQuery(GET_ALL_INVENTORY);
+    //@ts-ignore
+    const inventory = data?.allInventory || [];
 
     // Use local state for immediate interaction, although Redux is source of truth
     const [selectedItem, setSelectedItem] = useState<InventoryItem | null>(null);
 
-    useEffect(() => {
-        dispatch(fetchInventory({}));
-    }, [dispatch]);
-
     const handleRefresh = () => {
-        dispatch(fetchInventory({}));
+        refetch();
     };
 
     return (
@@ -71,7 +68,7 @@ export default function InventoryPage() {
                         ) : error ? (
                             <TableRow>
                                 <TableCell colSpan={6} className="h-32 text-center text-red-500">
-                                    {error}
+                                    Failed to load inventory.
                                 </TableCell>
                             </TableRow>
                         ) : inventory.length === 0 ? (
@@ -81,7 +78,7 @@ export default function InventoryPage() {
                                 </TableCell>
                             </TableRow>
                         ) : (
-                            inventory.map((item: InventoryItem) => (
+                            inventory.map((item: any) => (
                                 <TableRow
                                     key={item._id}
                                     className="hover:bg-muted/40 transition-colors cursor-pointer group"
@@ -90,19 +87,19 @@ export default function InventoryPage() {
                                     <TableCell>
                                         <div className="h-12 w-12 rounded-lg overflow-hidden border bg-muted flex items-center justify-center">
                                             <img
-                                                src={item.productId?.images?.[0] || "https://placehold.co/48x48?text=Product"}
-                                                alt={item.productId?.title}
+                                                src={item.product?.images?.[0] || "https://placehold.co/48x48?text=Product"}
+                                                alt={item.product?.title || 'Unknown Product'}
                                                 className="h-full w-full object-cover"
                                             />
                                         </div>
                                     </TableCell>
                                     <TableCell>
-                                        <div className="font-medium">{item.productId?.title}</div>
-                                        <div className="text-xs text-muted-foreground">Variant: {item.variantId || 'Default'}</div>
+                                        <div className="font-medium">{item.product?.title || 'Unknown Product'}</div>
+                                        <div className="text-xs text-muted-foreground">Brand: {item.product?.brandId?.name || 'N/A'}</div>
                                     </TableCell>
                                     <TableCell>
-                                        <div className="font-medium text-sm">{item.sellerId?.storeName}</div>
-                                        <div className="text-xs text-muted-foreground">{item.sellerId?.address?.city}</div>
+                                        <div className="font-medium text-sm">{item.seller?.storeName || 'Unknown Seller'}</div>
+                                        <div className="text-xs text-muted-foreground">{item.seller?.address?.city || 'N/A'}, {item.seller?.address?.state || ''}</div>
                                     </TableCell>
                                     <TableCell>
                                         <div className="flex flex-col gap-1">
@@ -145,3 +142,4 @@ export default function InventoryPage() {
         </div>
     );
 }
+

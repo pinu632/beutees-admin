@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
-import { useAppDispatch, useAppSelector } from '@/store/hooks';
-import { fetchSellerOrders, fetchSellerOrderDetails, createShipment, type SellerOrder, type Product } from '@/modules/orders/store/orderSlice';
+import { useState } from 'react';
+import { useAppDispatch } from '@/store/hooks';
+import { createShipment } from '@/modules/orders/store/orderSlice';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import {
@@ -27,36 +27,34 @@ import {
 import { Input } from '@/components/ui/input';
 import { Truck, Package, Search, CheckCircle, Eye } from 'lucide-react';
 import { toast } from 'sonner';
-import { ShipmentDetailsSheet } from '../components/ShipmentDetailsSheet';
+import { ShipmentDetailsSheet, type ReadyToShipOrder } from '../components/ShipmentDetailsSheet';
+import { useQuery } from '@apollo/client/react';
+import { GET_READY_TO_SHIP_ORDERS } from '@/modules/orders/graphql/queries';
 
 export default function ShipmentsPage() {
-    const dispatch = useAppDispatch();
-    const { sellerOrdersList, selectedOrder, loading } = useAppSelector(state => state.orders);
+
     const [searchTerm, setSearchTerm] = useState('');
     const [activeTab, setActiveTab] = useState('ready');
     const [isSheetOpen, setIsSheetOpen] = useState(false);
+    const [selectedShipment, setSelectedShipment] = useState<ReadyToShipOrder | null>(null);
 
-    useEffect(() => {
-        const fetchParams: any = {};
-        if (activeTab === 'ready') {
-            fetchParams.status = 'CONFIRMED';
-        } else if (activeTab === 'shipped') {
-            fetchParams.status = 'SHIPPED';
-        }
-        dispatch(fetchSellerOrders(fetchParams));
-    }, [dispatch, activeTab]);
+    const { data, loading } = useQuery(GET_READY_TO_SHIP_ORDERS, {
+        variables: { status: activeTab === 'ready' ? 'CONFIRMED' : 'PACKED' },
+    });
 
-    const filteredOrders = sellerOrdersList.filter(item =>
-        item.productId
-        && (
-            item._id.includes(searchTerm) ||
-            (typeof item.parentOrderId === 'string' ? item.parentOrderId : item.parentOrderId._id).includes(searchTerm) ||
-            item.shippingAddress.fullName.toLowerCase().includes(searchTerm.toLowerCase())
-        )
+    //@ts-ignore
+    const sellerOrders = data?.allSellerOrders?.data || [];
+
+    const filteredOrders = sellerOrders.filter((item: any) =>
+        item._id.includes(searchTerm) ||
+        item.parentOrderId.includes(searchTerm) ||
+        item.user?.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        item.items?.[0]?.product?.seller?.storeName?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        item.items?.[0]?.titleSnapshot?.toLowerCase().includes(searchTerm.toLowerCase())
     );
 
-    const handleOpenSheet = (order: SellerOrder) => {
-        dispatch(fetchSellerOrderDetails(order._id));
+    const handleOpenSheet = (order: any) => {
+        setSelectedShipment(order);
         setIsSheetOpen(true);
     };
 
@@ -108,18 +106,18 @@ export default function ShipmentsPage() {
             <ShipmentDetailsSheet
                 open={isSheetOpen}
                 onOpenChange={setIsSheetOpen}
-                shipment={selectedOrder}
+                shipment={selectedShipment}
             />
         </div>
     );
 }
 
 function OrdersTable({ orders, loading, type, emptyMessage, onSelectOrder }: {
-    orders: SellerOrder[],
+    orders: any[],
     loading: boolean,
     type: 'ready' | 'shipped',
     emptyMessage: string,
-    onSelectOrder: (order: SellerOrder) => void
+    onSelectOrder: (order: any) => void
 }) {
     return (
         <Card>
@@ -144,7 +142,7 @@ function OrdersTable({ orders, loading, type, emptyMessage, onSelectOrder }: {
                         <TableHeader>
                             <TableRow>
                                 <TableHead>Order ID</TableHead>
-                                <TableHead>Product</TableHead>
+                                <TableHead>Items</TableHead>
                                 <TableHead>Seller</TableHead>
                                 <TableHead>Customer</TableHead>
                                 <TableHead>Logistics Partner</TableHead>
@@ -165,10 +163,9 @@ function OrdersTable({ orders, loading, type, emptyMessage, onSelectOrder }: {
 
 
 // Separate component for row to manage local state (selected courier, tracking ID)
-function ShipmentRow({ item, type, onSelect }: { item: SellerOrder, type: 'ready' | 'shipped', onSelect: () => void }) {
+function ShipmentRow({ item, type, onSelect }: { item: any, type: 'ready' | 'shipped', onSelect: () => void }) {
     const dispatch = useAppDispatch();
     const [courier, setCourier] = useState<string>('');
-    const [trackingId, setTrackingId] = useState<string>('');
     const [isSubmitting, setIsSubmitting] = useState(false);
 
     const handleShip = async (e: React.MouseEvent) => {
@@ -178,15 +175,23 @@ function ShipmentRow({ item, type, onSelect }: { item: SellerOrder, type: 'ready
             return;
         }
 
-        // Generate a mock tracking ID if not provided (or require it)
-        const trackingNumber = trackingId || `TRK-${Math.random().toString(36).substr(2, 9).toUpperCase()}`;
+        const parentOrderId = typeof item.parentOrderId === 'string'
+            ? item.parentOrderId
+            : item.parentOrderId?._id;
+        const sellerId = item.items?.[0]?.product?.seller?._id;
+
+        if (!parentOrderId || !sellerId) {
+            toast.error("Missing order metadata required to create shipment");
+            return;
+        }
 
         setIsSubmitting(true);
         try {
             await dispatch(createShipment({
                 sellerOrderId: item._id,
                 courierName: courier,
-                trackingNumber
+                parentOrderId,
+                sellerId
             })).unwrap();
 
             toast.success("Shipment created successfully!");
@@ -205,7 +210,7 @@ function ShipmentRow({ item, type, onSelect }: { item: SellerOrder, type: 'ready
         "Ekart"
     ];
 
-    const address = item.shippingAddress;
+    // const address = item.shippingAddress;
 
     // Attempt to extract tracking info if available in statusHistory or other fields if backend provided it
     // For now, if it's shipped, we might not have that info easily unless we add it to SellerOrder interface.
@@ -215,38 +220,51 @@ function ShipmentRow({ item, type, onSelect }: { item: SellerOrder, type: 'ready
         <TableRow onClick={onSelect} className="cursor-pointer hover:bg-muted/50 transition-colors">
             <TableCell className="font-mono text-xs">
                 {item._id.slice(-6).toUpperCase()}
-                <div className="text-[10px] text-muted-foreground hover:underline cursor-pointer" title={typeof item.parentOrderId === 'string' ? item.parentOrderId : item.parentOrderId._id}>
-                    Ref: {(typeof item.parentOrderId === 'string' ? item.parentOrderId : item.parentOrderId._id).slice(-6)}
+                <div className="text-[10px] text-muted-foreground hover:underline cursor-pointer" title={item.parentOrderId}>
+                    Ref: {item.parentOrderId.slice(-6).toUpperCase()}
                 </div>
             </TableCell>
             <TableCell>
-                <div className="flex items-center gap-3">
-                    <div className="h-10 w-10 rounded border bg-muted/20 overflow-hidden">
-                        {/* Safety check if productId is populated object vs string */}
-                        {typeof item.productId === 'object' && (item.productId as Product)?.images?.[0] ? (
-                            <img src={(item.productId as Product).images[0]} alt="" className="h-full w-full object-cover" />
-                        ) : (
-                            <div className="h-full w-full flex items-center justify-center bg-gray-100 text-[10px]">Img</div>
-                        )}
-                    </div>
-                    <div className="flex flex-col max-w-[180px]">
-                        <span className="font-medium text-sm truncate" title={item.titleSnapshot || (typeof item.productId === 'object' ? (item.productId as Product).title : '')}>
-                            {item.titleSnapshot || (typeof item.productId === 'object' ? (item.productId as Product).title : 'Product')}
-                        </span>
-                        <span className="text-xs text-muted-foreground">Qty: {item.quantity}</span>
-                    </div>
+                <div className="flex flex-col gap-1.5 py-1">
+                    {item.items?.map((subItem: any, idx: number) => (
+                        <div key={idx} className="flex items-center gap-2 group/item">
+                            <div className="h-8 w-8 rounded border bg-muted/20 overflow-hidden shrink-0">
+                                {subItem.product?.images?.[0] ? (
+                                    <img src={subItem.product.images[0]} alt="" className="h-full w-full object-cover" />
+                                ) : (
+                                    <div className="h-full w-full flex items-center justify-center bg-gray-50 text-[10px] text-muted-foreground">Img</div>
+                                )}
+                            </div>
+                            <div className="flex flex-col min-w-0">
+                                <span className="text-xs font-medium truncate w-[140px]" title={subItem.titleSnapshot}>
+                                    {subItem.titleSnapshot}
+                                </span>
+                                <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
+                                    <span>Qty: {subItem.quantity}</span>
+                                    {subItem.product?.brandId?.name && (
+                                        <span className="bg-muted px-1 rounded">{subItem.product.brandId.name}</span>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    ))}
                 </div>
             </TableCell>
             <TableCell>
                 <div className="flex flex-col">
-                    <span className="text-sm">{item.sellerId?.storeName || 'Unknown Seller'}</span>
+                    <span className="text-sm font-medium">
+                        {item.items?.[0]?.product?.seller?.storeName || 'Unknown Seller'}
+                    </span>
+                    <span className="text-[10px] text-muted-foreground">
+                        {item.items?.[0]?.product?.seller?.address?.city || 'N/A'}
+                    </span>
                 </div>
             </TableCell>
             <TableCell>
                 <div className="flex flex-col max-w-[150px]">
-                    <span className="text-sm font-medium">{address?.fullName}</span>
-                    <span className="text-xs text-muted-foreground truncate" title={`${address?.city}, ${address?.state}`}>
-                        {address?.city}, {address?.state}
+                    <span className="text-sm font-medium">{item.user?.name || 'N/A'}</span>
+                    <span className="text-[10px] text-muted-foreground truncate" title={item.user?.email}>
+                        {item.user?.email || 'N/A'}
                     </span>
                 </div>
             </TableCell>
@@ -263,14 +281,6 @@ function ShipmentRow({ item, type, onSelect }: { item: SellerOrder, type: 'ready
                                 ))}
                             </SelectContent>
                         </Select>
-                        {courier && (
-                            <Input
-                                placeholder="Tracking ID (Optional)"
-                                className="h-7 text-xs w-[140px]"
-                                value={trackingId}
-                                onChange={(e) => setTrackingId(e.target.value)}
-                            />
-                        )}
                     </div>
                 ) : (
                     <div className="text-sm">

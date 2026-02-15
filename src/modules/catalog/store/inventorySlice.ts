@@ -1,5 +1,5 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
-import api from '@/services/api';
+import { callApi } from '@/services/api';
 
 export interface InventoryItem {
     _id: string;
@@ -53,16 +53,24 @@ export const fetchInventory = createAsyncThunk(
         if (params.page) queryParams.append('page', params.page);
         if (params.limit) queryParams.append('limit', params.limit);
 
-        const response = await api.get(`/inventory?${queryParams.toString()}`);
-        return response.data;
+        const response = await callApi('inventory', `/inventory?${queryParams.toString()}`, 'GET');
+        return response;
     }
 );
 
 export const updateInventory = createAsyncThunk(
     'inventory/updateInventory',
     async ({ id, data }: { id: string; data: Partial<InventoryItem> }) => {
-        const response = await api.put(`/inventory/${id}`, data);
-        return response.data;
+        const response = await callApi('inventory', `/inventory/${id}`, 'PUT', data);
+        return response;
+    }
+);
+
+export const updateStock = createAsyncThunk(
+    'inventory/updateStock',
+    async ({ id, change, type, orderId }: { id: string; change: number; type: 'increment' | 'decrement'; orderId?: string }) => {
+        const response = await callApi('inventory', `/inventory/${id}/stock`, 'PUT', { change, type, orderId });
+        return response;
     }
 );
 
@@ -92,6 +100,15 @@ const inventorySlice = createSlice({
         // Update Inventory
         builder
             .addCase(updateInventory.fulfilled, (state, action) => {
+                const index = state.items.findIndex((item) => item._id === action.payload._id);
+                if (index !== -1) {
+                    state.items[index] = action.payload;
+                }
+            });
+
+        // Update Stock
+        builder
+            .addCase(updateStock.fulfilled, (state, action) => {
                 const index = state.items.findIndex((item) => item._id === action.payload._id);
                 if (index !== -1) {
                     state.items[index] = action.payload;

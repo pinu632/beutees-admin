@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useQuery } from "@apollo/client/react";
 import { Calendar, Tag, Loader2 } from "lucide-react";
 import {
     Table,
@@ -10,28 +10,13 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { CreateCampaignSheet } from "../components/CreateCampaignSheet";
-import { campaignService, type Campaign } from "@/services/campaignService";
 import { format } from "date-fns";
+import { GET_ALL_CAMPAIGNS } from "../graphql/queries";
 
 export default function CategoryCampaignsPage() {
-    const [campaigns, setCampaigns] = useState<Campaign[]>([]);
-    const [loading, setLoading] = useState(true);
+    const { data, loading, error, refetch } = useQuery<{ allCampaigns: any[] }>(GET_ALL_CAMPAIGNS);
 
-    const fetchCampaigns = async () => {
-        setLoading(true);
-        try {
-            const data = await campaignService.getAllCampaigns();
-            setCampaigns(data.campaigns || []);
-        } catch (error) {
-            console.error("Failed to fetch campaigns", error);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    useEffect(() => {
-        fetchCampaigns();
-    }, []);
+    const campaigns = data?.allCampaigns || [];
 
     return (
         <div className="p-6 space-y-6">
@@ -42,7 +27,7 @@ export default function CategoryCampaignsPage() {
                         Manage your marketing campaigns and promotions.
                     </p>
                 </div>
-                <CreateCampaignSheet onCampaignCreated={fetchCampaigns} />
+                <CreateCampaignSheet onCampaignCreated={refetch} />
             </div>
 
             <div className="border rounded-lg bg-card shadow-sm overflow-hidden">
@@ -50,25 +35,32 @@ export default function CategoryCampaignsPage() {
                     <TableHeader>
                         <TableRow>
                             <TableHead>Campaign</TableHead>
-                            <TableHead>Brand</TableHead>
+                            <TableHead>Type</TableHead>
                             <TableHead>Duration</TableHead>
                             <TableHead>Discount</TableHead>
+                            <TableHead>Platform</TableHead>
                             <TableHead>Status</TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
                         {loading ? (
                             <TableRow>
-                                <TableCell colSpan={5} className="h-24 text-center">
+                                <TableCell colSpan={6} className="h-24 text-center">
                                     <div className="flex items-center justify-center gap-2">
                                         <Loader2 className="w-4 h-4 animate-spin" />
                                         <span>Loading campaigns...</span>
                                     </div>
                                 </TableCell>
                             </TableRow>
+                        ) : error ? (
+                            <TableRow>
+                                <TableCell colSpan={6} className="h-24 text-center text-red-500">
+                                    Error loading campaigns: {error.message}
+                                </TableCell>
+                            </TableRow>
                         ) : campaigns.length === 0 ? (
                             <TableRow>
-                                <TableCell colSpan={5} className="h-64 text-center">
+                                <TableCell colSpan={6} className="h-64 text-center">
                                     <div className="flex flex-col items-center justify-center text-muted-foreground">
                                         <Tag className="w-12 h-12 mb-4 opacity-20" />
                                         <h3 className="text-lg font-medium text-foreground">No campaigns found</h3>
@@ -77,7 +69,7 @@ export default function CategoryCampaignsPage() {
                                 </TableCell>
                             </TableRow>
                         ) : (
-                            campaigns.map((campaign) => (
+                            campaigns.map((campaign: any) => (
                                 <TableRow key={campaign._id}>
                                     <TableCell>
                                         <div className="font-medium">{campaign.title}</div>
@@ -88,7 +80,7 @@ export default function CategoryCampaignsPage() {
                                         )}
                                     </TableCell>
                                     <TableCell>
-                                        {typeof campaign.brandId === 'object' ? campaign.brandId.name : 'Unknown Brand'}
+                                        <Badge variant="outline">{campaign.type?.replace('_', ' ')}</Badge>
                                     </TableCell>
                                     <TableCell>
                                         <div className="flex flex-col text-sm">
@@ -104,13 +96,26 @@ export default function CategoryCampaignsPage() {
                                         </div>
                                     </TableCell>
                                     <TableCell>
-                                        {campaign.discountPercentage ? (
-                                            <Badge variant="secondary" className="bg-green-100 text-green-700">
-                                                {campaign.discountPercentage}% OFF
-                                            </Badge>
+                                        {campaign.discount ? (
+                                            <div className="flex flex-col">
+                                                <Badge variant="secondary" className="bg-green-100 text-green-700 w-fit">
+                                                    {campaign.discount.type === 'PERCENTAGE'
+                                                        ? `${campaign.discount.value}% OFF`
+                                                        : `Flat ${campaign.discount.value} OFF`
+                                                    }
+                                                </Badge>
+                                                {campaign.discount.maxDiscount && (
+                                                    <span className="text-[10px] text-muted-foreground mt-0.5">
+                                                        Max: {campaign.discount.maxDiscount}
+                                                    </span>
+                                                )}
+                                            </div>
                                         ) : (
                                             <span className="text-muted-foreground text-sm">-</span>
                                         )}
+                                    </TableCell>
+                                    <TableCell>
+                                        <Badge variant="outline" className="text-xs">{campaign.platform}</Badge>
                                     </TableCell>
                                     <TableCell>
                                         <Badge variant={campaign.isActive ? "default" : "outline"} className={campaign.isActive ? "bg-blue-600" : ""}>
@@ -126,3 +131,4 @@ export default function CategoryCampaignsPage() {
         </div>
     );
 }
+

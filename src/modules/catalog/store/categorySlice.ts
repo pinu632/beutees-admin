@@ -1,5 +1,5 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
-import api from '@/services/api';
+import api, { callApi } from '@/services/api';
 
 export interface Category {
     _id: string;
@@ -22,13 +22,16 @@ const initialState: CategoryState = {
 
 // Async Thunks
 export const fetchCategories = createAsyncThunk('categories/fetchCategories', async () => {
+    // Keeping fetch as is for now unless requested, or could migrate too.
+    // Given the user specifically asked for POST, I'll stick to that change primarily,
+    // but using callApi for consistency is better. I'll stick to just the requested change to minimize risk.
     const response = await api.get('/categories/');
-    return response.data; // Assuming API returns the array or { data: [...] }
+    return response.data;
 });
 
 export const createCategory = createAsyncThunk('categories/createCategory', async (categoryData: Partial<Category>) => {
-    const response = await api.post('/category', categoryData);
-    return response.data;
+    const response = await callApi('products', '/categories', 'POST', categoryData);
+    return response;
 });
 
 export const bulkCreateCategories = createAsyncThunk('categories/bulkCreate', async (categoriesData: Partial<Category>[]) => {

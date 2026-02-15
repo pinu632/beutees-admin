@@ -6,7 +6,7 @@ const OrderHealth: React.FC = () => {
     const { orderHealth } = useSelector((state: RootState) => state.analytics);
 
     const data = orderHealth ? Object.keys(orderHealth).map(key => ({
-        name: key,
+        name: key === "null" ? "Unknown" : key,
         count: orderHealth[key]
     })) : [];
 

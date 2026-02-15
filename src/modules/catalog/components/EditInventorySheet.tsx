@@ -10,7 +10,7 @@ import {
     SheetTitle,
 } from "@/components/ui/sheet";
 import { useAppDispatch } from '@/store/hooks';
-import { updateInventory, type InventoryItem } from '../store/inventorySlice';
+import { updateInventory, updateStock, type InventoryItem } from '../store/inventorySlice';
 
 interface EditInventorySheetProps {
     open: boolean;
@@ -42,14 +42,39 @@ export function EditInventorySheet({ open, onOpenChange, item }: EditInventorySh
         if (!item) return;
 
         try {
-            await dispatch(updateInventory({
-                id: item._id,
-                data: {
-                    currentStock: Number(data.currentStock),
-                    reservedStock: Number(data.reservedStock),
-                    warehouseLocation: data.warehouseLocation,
-                }
-            })).unwrap();
+            const promises = [];
+
+            // Check if stock changed
+            const newStock = Number(data.currentStock);
+            const currentStock = item.currentStock;
+
+            if (newStock !== currentStock) {
+                const diff = newStock - currentStock;
+                const type = diff > 0 ? 'increment' : 'decrement';
+                const change = Math.abs(diff);
+
+                promises.push(dispatch(updateStock({
+                    id: item._id,
+                    change,
+                    type,
+                  
+                })).unwrap());
+            }
+
+            // Check if other fields changed (warehouseLocation, reservedStock)
+            // Note: reservedStock logic might also need special handling but assuming updateInventory handles it or it's just a field for now.
+            // Only update if changed to avoid unnecessary calls? Or just always update for simplicity.
+            if (data.warehouseLocation !== item.warehouseLocation || Number(data.reservedStock) !== item.reservedStock) {
+                promises.push(dispatch(updateInventory({
+                    id: item._id,
+                    data: {
+                        reservedStock: Number(data.reservedStock),
+                        warehouseLocation: data.warehouseLocation,
+                    }
+                })).unwrap());
+            }
+
+            await Promise.all(promises);
             onOpenChange(false);
         } catch (error) {
             console.error('Failed to update inventory:', error);
@@ -81,7 +106,7 @@ export function EditInventorySheet({ open, onOpenChange, item }: EditInventorySh
                         <div>
                             <p className="font-medium text-sm">{item.productId.title}</p>
                             <p className="text-xs text-muted-foreground">Seller: {item.sellerId.storeName}</p>
-                            <p className="text-xs text-muted-foreground">{item.sellerId.address.city}, {item.sellerId.address.state}</p>
+                            <p className="text-xs text-muted-foreground">{item.sellerId.address?.city}, {item.sellerId.address?.state}</p>
                         </div>
                     </div>
 

@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
-import type { AppDispatch, RootState } from '@/store/store';
-import { fetchPaymentLogs, setSelectedPayment } from '../store/paymentSlice';
+import { useState } from 'react';
+import { useQuery } from '@apollo/client/react';
+import { GET_ALL_PAYMENT_LOGS } from '../graphql/queries';
 import {
     Table,
     TableBody,
@@ -15,26 +14,37 @@ import { Button } from "@/components/ui/button";
 import { Loader2 } from "lucide-react";
 import { format } from 'date-fns';
 import { formatCurrency } from '@/lib/utils';
-import PaymentDetailsSheet, { type PaymentLog } from '../components/PaymentDetailsSheet';
+import PaymentDetailsSheet from '../components/PaymentDetailsSheet';
+
+export interface PaymentLog {
+    _id: string;
+    orderId: string;
+    amount: number;
+    currency: string;
+    status: string;
+    gateway: string;
+    transactionId: string | null;
+    createdAt: string;
+    user: {
+        name: string;
+        email: string;
+    };
+}
 
 export default function PaymentLogsPage() {
-    const dispatch = useDispatch<AppDispatch>();
-    const { logs, loading, error, selectedPayment } = useSelector((state: RootState) => state.payments);
+    const { data, loading, error, refetch } = useQuery(GET_ALL_PAYMENT_LOGS);
+    const [selectedPaymentId, setSelectedPaymentId] = useState<string | null>(null);
     const [isSheetOpen, setIsSheetOpen] = useState(false);
 
-    useEffect(() => {
-        dispatch(fetchPaymentLogs());
-    }, [dispatch]);
-
-    const handleViewPayment = (payment: PaymentLog) => {
-        dispatch(setSelectedPayment(payment));
+    const handleViewPayment = (id: string) => {
+        setSelectedPaymentId(id);
         setIsSheetOpen(true);
     };
 
     const handleSheetOpenChange = (open: boolean) => {
         setIsSheetOpen(open);
         if (!open) {
-            dispatch(setSelectedPayment(null));
+            setSelectedPaymentId(null);
         }
     };
 
@@ -42,13 +52,14 @@ export default function PaymentLogsPage() {
         switch (status) {
             case 'COMPLETED': return 'bg-green-100 text-green-800';
             case 'PENDING': return 'bg-yellow-100 text-yellow-800';
+            case 'PENDING_COLLECTION': return 'bg-yellow-100 text-yellow-800';
             case 'FAILED': return 'bg-red-100 text-red-800';
             case 'REFUNDED': return 'bg-purple-100 text-purple-800';
             default: return 'bg-gray-100 text-gray-800';
         }
     };
 
-    if (loading && logs.length === 0) {
+    if (loading) {
         return (
             <div className="flex justify-center items-center h-96">
                 <Loader2 className="h-8 w-8 animate-spin" />
@@ -59,15 +70,19 @@ export default function PaymentLogsPage() {
     if (error) {
         return (
             <div className="p-4 text-center text-red-500">
-                Error: {error}
+                Error: {error.message}
             </div>
         );
     }
+
+    //@ts-ignore
+    const logs: PaymentLog[] = data?.allPaymentLogs?.data || [];
 
     return (
         <div className="space-y-6 p-6">
             <div className="flex justify-between items-center">
                 <h1 className="text-3xl font-bold tracking-tight">Payment Logs</h1>
+                <Button variant="outline" onClick={() => refetch()}>Refresh</Button>
             </div>
 
             <div className="border rounded-lg">
@@ -88,11 +103,11 @@ export default function PaymentLogsPage() {
                         {logs.map((payment) => (
                             <TableRow key={payment._id}>
                                 <TableCell className="font-medium text-xs font-mono">{payment._id}</TableCell>
-                                <TableCell className="text-xs font-mono">{payment.orderId._id}</TableCell>
+                                <TableCell className="text-xs font-mono">{payment.orderId}</TableCell>
                                 <TableCell>
                                     <div className="flex flex-col">
-                                        <span className="text-sm">{payment.userId.email}</span>
-                                        <span className="text-xs text-gray-500">{payment.userId.phone}</span>
+                                        <span className="text-sm">{payment.user?.name || 'N/A'}</span>
+                                        <span className="text-xs text-gray-500">{payment.user?.email || 'N/A'}</span>
                                     </div>
                                 </TableCell>
                                 <TableCell>{formatCurrency(payment.amount / 100)}</TableCell>
@@ -107,7 +122,7 @@ export default function PaymentLogsPage() {
                                     <Button
                                         variant="ghost"
                                         size="sm"
-                                        onClick={() => handleViewPayment(payment)}
+                                        onClick={() => handleViewPayment(payment._id)}
                                     >
                                         View
                                     </Button>
@@ -128,8 +143,10 @@ export default function PaymentLogsPage() {
             <PaymentDetailsSheet
                 open={isSheetOpen}
                 onOpenChange={handleSheetOpenChange}
-                payment={selectedPayment}
+                paymentId={selectedPaymentId}
             />
         </div>
     );
 }
+
+

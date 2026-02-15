@@ -1,7 +1,6 @@
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { User } from "../types";
-import { userService } from "@/services/userService";
 import {
     type ColumnDef,
 } from "@tanstack/react-table";
@@ -19,30 +18,16 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { EditUserSheet } from "../components/EditUserSheet";
+import { useQuery } from "@apollo/client/react";
+import { GET_CUSTOMERS } from "../graphql/queries";
 
 const UsersListPage = () => {
-    const [data, setData] = useState<User[]>([]);
-    const [loading, setLoading] = useState(true);
+    const { data: queryData, loading, error, refetch } = useQuery(GET_CUSTOMERS);
     const [selectedUser, setSelectedUser] = useState<User | null>(null);
     const [editOpen, setEditOpen] = useState(false);
 
-    const loadUsers = async () => {
-        setLoading(true);
-        try {
-            const response = await userService.getAllUsers({ role: 'customer' });
-            // Handle different API response structures (array or { users: [] })
-            const users = Array.isArray(response) ? response : response.users || [];
-            setData(users);
-        } catch (error) {
-            console.error("Failed to load users", error);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    useEffect(() => {
-        loadUsers();
-    }, []);
+    //@ts-ignore
+    const users = queryData?.users || [];
 
     const handleEditUser = (user: User) => {
         setSelectedUser(user);
@@ -91,21 +76,24 @@ const UsersListPage = () => {
             accessorKey: "role",
             header: "Role",
             cell: ({ row }) => {
-                const role = row.getValue("role") as string;
-                return <Badge variant="outline" className="capitalize">{role}</Badge>
+                return (
+                    <Badge variant="outline" className="capitalize">
+                        {row.original.role}
+                    </Badge>
+                )
             }
         },
         {
-            accessorKey: "isBlocked",
-            header: "Status",
+            accessorKey: "isEmailVerified",
+            header: "Verified",
             cell: ({ row }) => {
-                const isBlocked = row.getValue("isBlocked") as boolean;
+                const isVerified = row.getValue("isEmailVerified") as boolean;
                 return (
                     <Badge
-                        variant={isBlocked ? 'destructive' : 'default'} // Red if blocked, Default (black/primary) if active
-                        className="capitalize"
+                        variant={isVerified ? 'default' : 'secondary'}
+                        className={isVerified ? "bg-green-600 hover:bg-green-700" : ""}
                     >
-                        {isBlocked ? 'Blocked' : 'Active'}
+                        {isVerified ? 'Verified' : 'Pending'}
                     </Badge>
                 )
             }
@@ -125,7 +113,7 @@ const UsersListPage = () => {
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                             <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                            <DropdownMenuItem onClick={() => navigator.clipboard.writeText(user.id)}>
+                            <DropdownMenuItem onClick={() => navigator.clipboard.writeText(user._id)}>
                                 Copy User ID
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />
@@ -147,9 +135,6 @@ const UsersListPage = () => {
                     <h1 className="text-2xl font-bold text-foreground">Customers</h1>
                     <p className="text-muted-foreground">Manage your registered customers.</p>
                 </div>
-                {/* <Button className="bg-gray-900 text-white hover:bg-gray-800">
-                    Add User
-                </Button> */}
             </div>
 
             <div className="bg-card rounded-xl shadow-sm border border-border p-6">
@@ -157,8 +142,12 @@ const UsersListPage = () => {
                     <div className="flex justify-center py-10">
                         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
                     </div>
+                ) : error ? (
+                    <div className="text-center text-red-500 py-10">
+                        Error loading customers: {error.message}
+                    </div>
                 ) : (
-                    <DataTable columns={columns} data={data} searchKey="email" />
+                    <DataTable columns={columns} data={users} searchKey="email" />
                 )}
             </div>
 
@@ -166,11 +155,10 @@ const UsersListPage = () => {
                 user={selectedUser}
                 open={editOpen}
                 onOpenChange={setEditOpen}
-                onUserUpdated={loadUsers}
+                onUserUpdated={refetch}
             />
         </div>
     );
 };
 
 export default UsersListPage;
-
